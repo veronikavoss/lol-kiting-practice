@@ -8,7 +8,7 @@ export interface InputCallbacks {
   onAttackTargetOrder: (unit: SimUnit) => void;
   onAttackMoveOrder: (x: number, z: number) => void;
   onStopOrder: () => void;
-  onSkillCast: (slot: 'Q' | 'W' | 'E' | 'D' | 'F', cursorX: number, cursorZ: number) => void;
+  onSkillCast: (slot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F', cursorX: number, cursorZ: number) => void;
   onToggleCameraLock: () => void;
   onUnlockAudio: () => void;
 }
@@ -209,6 +209,10 @@ export class InputManager {
     }
     if (code === this.keybinds.skillE) {
       this.callbacks.onSkillCast('E', this.cursorWorldX, this.cursorWorldZ);
+      return true;
+    }
+    if (code === this.keybinds.skillR) {
+      this.callbacks.onSkillCast('R', this.cursorWorldX, this.cursorWorldZ);
       return true;
     }
     if (code === this.keybinds.spellD) {

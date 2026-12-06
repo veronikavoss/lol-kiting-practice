@@ -34,6 +34,7 @@ export interface ProjectileVfx {
     | 'rocket'
     | 'runaan_bolt'
     | 'jinx_w'
+    | 'jinx_r'
     | 'kog_q'
     | 'kog_e'
     | 'vayne_e'
@@ -46,7 +47,7 @@ export interface ProjectileVfx {
 
 export interface TelegraphZone {
   id: string;
-  kind: 'mage_aoe' | 'bruiser_line' | 'kog_ooze' | 'jinx_trap';
+  kind: 'mage_aoe' | 'bruiser_line' | 'kog_ooze' | 'jinx_trap' | 'kog_r';
   mesh: THREE.Group;
   fillMesh?: THREE.Mesh;
   x: number;
@@ -250,6 +251,52 @@ export class VfxManager {
       armed: false,
       triggered: false,
       ownerId,
+    });
+  }
+
+  public spawnKogRZone(x: number, z: number, radius: number, duration: number): void {
+    const group = new THREE.Group();
+    group.position.set(x, 0.06, z);
+
+    const outer = new THREE.Mesh(
+      new THREE.RingGeometry(radius - 0.1, radius, 36),
+      new THREE.MeshBasicMaterial({ color: 0xb76cff, side: THREE.DoubleSide, transparent: true, opacity: 0.95 })
+    );
+    outer.rotation.x = -Math.PI / 2;
+
+    const bg = new THREE.Mesh(
+      new THREE.CircleGeometry(radius, 36),
+      new THREE.MeshBasicMaterial({ color: 0x8cff4f, side: THREE.DoubleSide, transparent: true, opacity: 0.16 })
+    );
+    bg.rotation.x = -Math.PI / 2;
+
+    const fill = new THREE.Mesh(
+      new THREE.CircleGeometry(radius, 36),
+      new THREE.MeshBasicMaterial({ color: 0xb76cff, side: THREE.DoubleSide, transparent: true, opacity: 0.38 })
+    );
+    fill.rotation.x = -Math.PI / 2;
+    fill.scale.set(0.01, 0.01, 1);
+
+    group.add(bg, fill, outer);
+    this.scene.add(group);
+
+    this.zones.push({
+      id: `${Date.now()}-${Math.random()}`,
+      kind: 'kog_r',
+      mesh: group,
+      fillMesh: fill,
+      x,
+      z,
+      dirX: 0,
+      dirZ: 0,
+      radius,
+      length: 0,
+      width: 0,
+      timer: 0,
+      duration,
+      armed: false,
+      triggered: false,
+      ownerId: 'player',
     });
   }
 

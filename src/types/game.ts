@@ -36,7 +36,8 @@ export type ItemId =
   | 'rfc'
   | 'wits_end'
   | 'ie'
-  | 'ldr';
+  | 'ldr'
+  | 'terminus';
 
 export type KeystoneRuneId = 'lethal_tempo' | 'pta' | 'fleet' | 'hail_of_blades';
 export type LegendRuneId = 'alacrity' | 'bloodline' | 'haste';
@@ -79,6 +80,7 @@ export interface KeyBindings {
   skillQ: string;
   skillW: string;
   skillE: string;
+  skillR: string;
   spellD: string;
   spellF: string;
   toggleCameraLock: string;
@@ -111,7 +113,7 @@ export interface GameSettings {
 }
 
 export interface SkillSlotSpec {
-  id: 'Q' | 'W' | 'E' | 'D' | 'F';
+  id: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F';
   name: string;
   shortDesc: string;
   cooldown: number;
@@ -140,6 +142,7 @@ export interface ChampionSpec {
     Q: SkillSlotSpec;
     W: SkillSlotSpec;
     E: SkillSlotSpec;
+    R: SkillSlotSpec;
   };
 }
 
@@ -209,10 +212,16 @@ export interface HudSnapshot {
   wMaxCooldown: number;
   eCooldown: number;
   eMaxCooldown: number;
+  rCooldown: number;
+  rMaxCooldown: number;
   dCooldown: number;
   dMaxCooldown: number;
   fCooldown: number;
   fMaxCooldown: number;
+  kogRStacks: number;
+  vayneRActiveTimer: number;
+  terminusLightStacks: number;
+  terminusDarkStacks: number;
   jinxRocketMode: boolean;
   jinxMinigunStacks: number;
   jinxExcitedTimer: number;

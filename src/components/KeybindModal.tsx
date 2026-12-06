@@ -20,6 +20,7 @@ const KEY_ITEMS: Array<{ key: keyof KeyBindings; label: string; desc: string }> 
   { key: 'skillQ', label: '스킬 Q', desc: '무기전환 / 부식성침 / 구르기' },
   { key: 'skillW', label: '스킬 W', desc: '빠직 / 생체마법폭격 / 은화살' },
   { key: 'skillE', label: '스킬 E', desc: '덫 / 분비물 / 선고' },
+  { key: 'skillR', label: '스킬 R (궁극기)', desc: '초토화 로켓 / 살아있는 곡사포 / 결전의 시간' },
   { key: 'spellD', label: '소환사 주문 D (유체화)', desc: '이동 속도 +40%' },
   { key: 'spellF', label: '소환사 주문 F (점멸)', desc: '커서 방향 순간이동' },
   { key: 'toggleCameraLock', label: '카메라 잠금 토글', desc: '기본 Y' },

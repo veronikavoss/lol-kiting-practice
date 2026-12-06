@@ -69,8 +69,8 @@ export const BottomHud: React.FC<BottomHudProps> = ({
         title={`${title}\n${desc}`}
         style={{
           position: 'relative',
-          width: 48,
-          height: 48,
+          width: 44,
+          height: 46,
           borderRadius: 6,
           background: isActiveHighlight
             ? 'linear-gradient(180deg, rgba(10, 200, 185, 0.35), rgba(9, 20, 40, 0.95))'
@@ -167,8 +167,8 @@ export const BottomHud: React.FC<BottomHudProps> = ({
         zIndex: 25,
         display: 'flex',
         alignItems: 'center',
-        gap: 14,
-        padding: '10px 16px',
+        gap: 11,
+        padding: '10px 14px',
         borderRadius: 10,
         minWidth: 680,
       }}
@@ -232,6 +232,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
       {(hud.guinsooStacks > 0 ||
         hud.lethalTempoStacks > 0 ||
         hud.equippedItems.includes('guinsoo') ||
+        hud.equippedItems.includes('terminus') ||
         hud.equippedItems.includes('rfc') ||
         hud.keystoneId === 'fleet' ||
         hud.keystoneId === 'hail_of_blades' ||
@@ -321,6 +322,21 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               연사포 {hud.rfcCharge}%
             </div>
           )}
+          {hud.equippedItems.includes('terminus') && (
+            <div
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(12, 18, 28, 0.92)',
+                border: `1px solid ${hud.terminusLightStacks >= 3 && hud.terminusDarkStacks >= 3 ? '#e0e7ff' : 'rgba(224,231,255,0.45)'}`,
+                color: '#e0e7ff',
+              }}
+            >
+              경계 빛{hud.terminusLightStacks}/어둠{hud.terminusDarkStacks}
+            </div>
+          )}
           {hud.nimbusTimer > 0 && (
             <div
               style={{
@@ -344,7 +360,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
 
       {/* Center Skills + HP/MP Bars */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5, justifyContent: 'center' }}>
           {/* Passive */}
           <div
             title={`${spec.passiveName} (패시브)\n${spec.passiveDesc}`}
@@ -412,7 +428,22 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             spec.accentColor
           )}
 
-          <div style={{ width: 8 }} />
+          {renderSkillBox(
+            formatKeyCodeLabel(keybinds.skillR),
+            spec.skills.R.name,
+            spec.skills.R.shortDesc,
+            hud.rCooldown,
+            hud.rMaxCooldown,
+            '#f2c94c',
+            hud.championId === 'kogmaw' && hud.kogRStacks > 0
+              ? `${Math.min(240, 40 + hud.kogRStacks * 40)}MP`
+              : hud.championId === 'vayne' && hud.vayneRActiveTimer > 0
+              ? `${hud.vayneRActiveTimer.toFixed(1)}s`
+              : undefined,
+            hud.championId === 'vayne' && hud.vayneRActiveTimer > 0
+          )}
+
+          <div style={{ width: 6 }} />
 
           {renderSkillBox(
             formatKeyCodeLabel(keybinds.spellD),

@@ -67,8 +67,19 @@ export interface PlayerEntity extends SimUnit {
   qCooldown: number;
   wCooldown: number;
   eCooldown: number;
+  rCooldown: number;
   dCooldown: number;
   fCooldown: number;
+
+  // Ultimate / Item runtime states
+  kogRStacks: number;
+  kogRStackDecayTimer: number;
+  vayneRActiveTimer: number;
+  vayneStealthTimer: number;
+  terminusLightStacks: number;
+  terminusDarkStacks: number;
+  terminusNextDark: boolean;
+  terminusDecayTimer: number;
 
   // Champion-specific buffs
   jinxRocketMode: boolean;

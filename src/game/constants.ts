@@ -84,13 +84,20 @@ export const CHAMPION_SPECS: Record<ChampionId, ChampionSpec> = {
         cooldown: 9,
         manaCost: 70,
       },
+      R: {
+        id: 'R',
+        name: '초강력 초토화 로켓!',
+        shortDesc: '커서 방향으로 초대형 로켓 발사 (적중 시 320 + 잃은 체력 25% 광역 폭발)',
+        cooldown: 24,
+        manaCost: 100,
+      },
     },
   },
   kogmaw: {
     id: 'kogmaw',
     name: '코그모형',
     title: '공허의 포식자',
-    roleTag: '초장거리 포격 · 5.0+ 공속 돌파',
+    roleTag: '초장거리 포격 · 살아있는 곡사포',
     accentColor: '#b76cff',
     baseRange: 500,
     windupPercent: 0.166,
@@ -113,7 +120,7 @@ export const CHAMPION_SPECS: Record<ChampionId, ChampionSpec> = {
       W: {
         id: 'W',
         name: '생체마법 폭격',
-        shortDesc: '8초간 사거리 +210(710), 공속 +55%(5.5+ 돌파), 최대 체력 6% 추가 피해',
+        shortDesc: '8초간 사거리 +210(710) 증가 및 적중 시 대상 최대 체력의 6% 추가 마법 피해',
         cooldown: 11,
         manaCost: 40,
       },
@@ -123,6 +130,13 @@ export const CHAMPION_SPECS: Record<ChampionId, ChampionSpec> = {
         shortDesc: '커서 방향으로 3.5초간 40% 둔화 공허 장판 생성',
         cooldown: 8,
         manaCost: 60,
+      },
+      R: {
+        id: 'R',
+        name: '살아있는 곡사포',
+        shortDesc: '사거리 1500 원거리 포격 (180 피해, HP 40% 이하 적 2배 피해, 연속 시전 시 마나 증가)',
+        cooldown: 1.2,
+        manaCost: 40,
       },
     },
   },
@@ -165,6 +179,13 @@ export const CHAMPION_SPECS: Record<ChampionId, ChampionSpec> = {
         cooldown: 8,
         manaCost: 80,
       },
+      R: {
+        id: 'R',
+        name: '결전의 시간',
+        shortDesc: '8초간 공격력 +45 증가 및 Q 구르기 시 1초간 은신(이속 +30%)',
+        cooldown: 26,
+        manaCost: 80,
+      },
     },
   },
 };
@@ -177,6 +198,7 @@ export const DEFAULT_KEYBINDS: KeyBindings = {
   skillQ: 'KeyQ',
   skillW: 'KeyW',
   skillE: 'KeyE',
+  skillR: 'KeyR',
   spellD: 'KeyD',
   spellF: 'KeyF',
   toggleCameraLock: 'KeyY',
@@ -432,6 +454,22 @@ export const ITEM_CATALOG: Record<ItemId, ItemSpec> = {
     passiveTitle: '방어구 관통',
     passiveDesc: '물리 피해 30% 증폭 관통',
   },
+  terminus: {
+    id: 'terminus',
+    name: '경계',
+    shortName: '경계',
+    color: '#e0e7ff',
+    ad: 30,
+    asPct: 35,
+    msFlat: 0,
+    msPct: 0,
+    critPct: 0,
+    lifestealPct: 0,
+    onHitMagic: 30,
+    armorPenPct: 0,
+    passiveTitle: '빛과 어둠',
+    passiveDesc: '평타 적중 시 빛(받는 피해 -6%, 최대 3스택)과 어둠(관통 피해 +10%, 최대 3스택)이 번갈아 중첩',
+  },
 };
 
 export const ITEM_LIST: ItemSpec[] = Object.values(ITEM_CATALOG);
@@ -440,7 +478,7 @@ export const ITEM_PRESETS: Array<{ name: string; boots: BootsId; items: ItemId[]
   {
     name: '구인수 온히트',
     boots: 'berserkers',
-    items: ['guinsoo', 'botrk', 'runaan', 'wits_end', 'kraken', 'ldr'],
+    items: ['guinsoo', 'terminus', 'botrk', 'runaan', 'wits_end', 'kraken'],
   },
   {
     name: '나보리 치명타 극공속',

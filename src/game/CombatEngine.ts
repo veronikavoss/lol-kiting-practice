@@ -59,6 +59,7 @@ export interface ItemBonusTotals {
   hasRunaan: boolean;
   hasRfc: boolean;
   hasIe: boolean;
+  hasTerminus: boolean;
 }
 
 export interface RuneBonusTotals {
@@ -153,6 +154,7 @@ export function computeItemBonuses(
     hasRunaan: false,
     hasRfc: false,
     hasIe: false,
+    hasTerminus: false,
   };
   if (bootsId) {
     const boot = BOOTS_CATALOG[bootsId];
@@ -183,6 +185,7 @@ export function computeItemBonuses(
     if (id === 'runaan') totals.hasRunaan = true;
     if (id === 'rfc') totals.hasRfc = true;
     if (id === 'ie') totals.hasIe = true;
+    if (id === 'terminus') totals.hasTerminus = true;
   }
   totals.critPct = Math.min(100, totals.critPct);
   return totals;
@@ -248,10 +251,7 @@ export class CombatEngine {
       }
       as = Math.min(7.0, as);
     } else if (p.championId === 'kogmaw') {
-      if (p.kogWActiveTimer > 0) {
-        as *= 1.55;
-      }
-      as = Math.min(7.5, as);
+      as = Math.min(7.0, as);
     } else {
       as = Math.min(7.0, as);
     }
@@ -262,6 +262,7 @@ export class CombatEngine {
     if (p.ghostTimer > 0) ms *= 1 + 0.4 * celerityBoost;
     if (p.fleetMsTimer > 0) ms *= 1 + 0.2 * celerityBoost;
     if (p.nimbusTimer > 0) ms *= 1 + 0.25 * celerityBoost;
+    if (p.vayneStealthTimer > 0) ms *= 1 + 0.3 * celerityBoost;
 
     const slowResistPct = Math.min(60, bonus.slowResistPct + rune.slowResistPct);
     if (p.slowTimer > 0) {
@@ -275,12 +276,14 @@ export class CombatEngine {
     if (bonus.hasRfc && p.rfcCharge >= 100) rangeLol += 150;
     rangeLol = Math.max(350, rangeLol);
 
+    const vayneBonusAd = p.championId === 'vayne' && p.vayneRActiveTimer > 0 ? 45 : 0;
+
     return {
       as,
       ms: msWorld,
       rangeWorld: rangeLol * LOL_SCALE,
       rangeLol,
-      ad: spec.ad + bonus.ad + rune.ad,
+      ad: spec.ad + bonus.ad + rune.ad + vayneBonusAd,
       critPct: bonus.critPct,
       lifestealPct: bonus.lifestealPct + rune.lifestealPct,
       abilityHaste: rune.abilityHaste,
@@ -475,7 +478,7 @@ export class CombatEngine {
     }
   }
 
-  public castSkill(slot: 'Q' | 'W' | 'E' | 'D' | 'F', cursorX: number, cursorZ: number): void {
+  public castSkill(slot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F', cursorX: number, cursorZ: number): void {
     const p = this.ctx.player;
     if (!p.alive) return;
     const spec = CHAMPION_SPECS[p.championId];
@@ -538,13 +541,44 @@ export class CombatEngine {
   }
 
   private castJinxSkill(
-    slot: 'Q' | 'W' | 'E',
+    slot: 'Q' | 'W' | 'E' | 'R',
     cursorX: number,
     cursorZ: number,
     spec: typeof CHAMPION_SPECS['jinx'],
     scaleCd: (base: number) => number
   ): void {
     const p = this.ctx.player;
+    if (slot === 'R') {
+      if (p.rCooldown > 0 || p.mp < spec.skills.R.manaCost) return;
+      p.mp -= spec.skills.R.manaCost;
+      p.rCooldown = scaleCd(spec.skills.R.cooldown);
+      const dx = cursorX - p.x;
+      const dz = cursorZ - p.z;
+      const dist = Math.max(0.01, Math.hypot(dx, dz));
+      const nx = dx / dist;
+      const nz = dz / dist;
+      p.rotationY = Math.atan2(nx, nz);
+      this.ctx.audio.playSkill('cast');
+      this.ctx.vfx.spawnProjectile({
+        x: p.x + nx * 0.5,
+        y: 1.0,
+        z: p.z + nz * 0.5,
+        targetId: null,
+        vx: nx * 22,
+        vz: nz * 22,
+        speed: 22,
+        damage: 320,
+        isPlayerAuto: false,
+        splashRadius: 2.8,
+        ownerTeam: 'blue',
+        kind: 'jinx_r',
+        life: 2.0,
+        color: 0xff3b9a,
+        size: 0.3,
+      });
+      this.ctx.addFloatingText(p.x, 2.3, p.z, '초강력 초토화 로켓!', '#ff4fa3', 1.1);
+      return;
+    }
     if (slot === 'Q') {
       if (p.qCooldown > 0) return;
       p.qCooldown = spec.skills.Q.cooldown;
@@ -610,13 +644,33 @@ export class CombatEngine {
   }
 
   private castKogSkill(
-    slot: 'Q' | 'W' | 'E',
+    slot: 'Q' | 'W' | 'E' | 'R',
     cursorX: number,
     cursorZ: number,
     spec: typeof CHAMPION_SPECS['kogmaw'],
     scaleCd: (base: number) => number
   ): void {
     const p = this.ctx.player;
+    if (slot === 'R') {
+      const manaCost = Math.min(240, spec.skills.R.manaCost + p.kogRStacks * 40);
+      if (p.rCooldown > 0 || p.mp < manaCost) return;
+      p.mp -= manaCost;
+      p.rCooldown = scaleCd(spec.skills.R.cooldown);
+      p.kogRStacks = Math.min(5, p.kogRStacks + 1);
+      p.kogRStackDecayTimer = 6.0;
+
+      const dx = cursorX - p.x;
+      const dz = cursorZ - p.z;
+      const dist = Math.hypot(dx, dz);
+      const maxRange = 15.0;
+      const tx = this.clampCoord(dist > maxRange && dist > 0.01 ? p.x + (dx / dist) * maxRange : cursorX);
+      const tz = this.clampCoord(dist > maxRange && dist > 0.01 ? p.z + (dz / dist) * maxRange : cursorZ);
+      p.rotationY = Math.atan2(dx, dz);
+
+      this.ctx.audio.playSkill('cast');
+      this.ctx.vfx.spawnKogRZone(tx, tz, 2.1, 0.6);
+      return;
+    }
     if (slot === 'W') {
       if (p.wCooldown > 0 || p.mp < spec.skills.W.manaCost) return;
       p.mp -= spec.skills.W.manaCost;
@@ -624,7 +678,7 @@ export class CombatEngine {
       p.kogWActiveTimer = 8.0;
       this.ctx.audio.playSkill('ghost');
       this.ctx.vfx.spawnBurst(p.x, 0.8, p.z, 0xb76cff, 12, 4.0);
-      this.ctx.addFloatingText(p.x, 2.2, p.z, '생체마법 폭격! (사거리/공속↑)', '#c77dff', 1.05);
+      this.ctx.addFloatingText(p.x, 2.2, p.z, '생체마법 폭격! (사거리 +210)', '#c77dff', 1.05);
       return;
     }
     if (slot === 'Q') {
@@ -673,13 +727,23 @@ export class CombatEngine {
   }
 
   private castVayneSkill(
-    slot: 'Q' | 'W' | 'E',
+    slot: 'Q' | 'W' | 'E' | 'R',
     cursorX: number,
     cursorZ: number,
     spec: typeof CHAMPION_SPECS['vayne'],
     scaleCd: (base: number) => number
   ): void {
     const p = this.ctx.player;
+    if (slot === 'R') {
+      if (p.rCooldown > 0 || p.mp < spec.skills.R.manaCost) return;
+      p.mp -= spec.skills.R.manaCost;
+      p.rCooldown = scaleCd(spec.skills.R.cooldown);
+      p.vayneRActiveTimer = 8.0;
+      this.ctx.audio.playSkill('ghost');
+      this.ctx.vfx.spawnBurst(p.x, 0.9, p.z, 0x3be8b0, 14, 4.5);
+      this.ctx.addFloatingText(p.x, 2.3, p.z, '결전의 시간! (AD +45)', '#3be8b0', 1.15);
+      return;
+    }
     if (slot === 'Q') {
       if (p.qCooldown > 0 || p.mp < spec.skills.Q.manaCost || p.rootedTimer > 0) return;
       p.mp -= spec.skills.Q.manaCost;
@@ -709,6 +773,10 @@ export class CombatEngine {
       p.attackPhase = 'READY';
       p.cooldownTimer = 0;
       p.vayneQEnhancedTimer = 5.0;
+      if (p.vayneRActiveTimer > 0) {
+        p.vayneStealthTimer = 1.0;
+        this.ctx.addFloatingText(p.x, 2.1, p.z, '은신 구르기!', '#3be8b0', 0.95);
+      }
 
       this.ctx.audio.playSkill('dash');
       this.ctx.vfx.spawnBurst(p.x, 0.5, p.z, 0x3be8b0, 8, 3.2);
@@ -760,8 +828,10 @@ export class CombatEngine {
     p.qCooldown = 0;
     p.wCooldown = 0;
     p.eCooldown = 0;
+    p.rCooldown = 0;
     p.dCooldown = 0;
     p.fCooldown = 0;
+    p.kogRStacks = 0;
     p.mp = p.maxMp;
     p.hp = p.maxHp;
   }
@@ -774,11 +844,14 @@ export class CombatEngine {
     p.qCooldown = Math.max(0, p.qCooldown - dt);
     p.wCooldown = Math.max(0, p.wCooldown - dt);
     p.eCooldown = Math.max(0, p.eCooldown - dt);
+    p.rCooldown = Math.max(0, p.rCooldown - dt);
     p.dCooldown = Math.max(0, p.dCooldown - dt);
     p.fCooldown = Math.max(0, p.fCooldown - dt);
     p.jinxExcitedTimer = Math.max(0, p.jinxExcitedTimer - dt);
     p.kogWActiveTimer = Math.max(0, p.kogWActiveTimer - dt);
     p.vayneQEnhancedTimer = Math.max(0, p.vayneQEnhancedTimer - dt);
+    p.vayneRActiveTimer = Math.max(0, p.vayneRActiveTimer - dt);
+    p.vayneStealthTimer = Math.max(0, p.vayneStealthTimer - dt);
     p.ghostTimer = Math.max(0, p.ghostTimer - dt);
     p.fleetMsTimer = Math.max(0, p.fleetMsTimer - dt);
     p.nimbusTimer = Math.max(0, p.nimbusTimer - dt);
@@ -789,6 +862,21 @@ export class CombatEngine {
     p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
     p.attackRecoil = Math.max(0, p.attackRecoil - dt * 6);
     p.mp = Math.min(p.maxMp, p.mp + dt * 12);
+
+    if (p.kogRStackDecayTimer > 0) {
+      p.kogRStackDecayTimer -= dt;
+      if (p.kogRStackDecayTimer <= 0) {
+        p.kogRStacks = 0;
+      }
+    }
+    if (p.terminusDecayTimer > 0) {
+      p.terminusDecayTimer -= dt;
+      if (p.terminusDecayTimer <= 0) {
+        p.terminusLightStacks = 0;
+        p.terminusDarkStacks = 0;
+        p.terminusNextDark = false;
+      }
+    }
 
     if (p.hobCooldown > 0) {
       p.hobCooldown = Math.max(0, p.hobCooldown - dt);
@@ -1128,10 +1216,12 @@ export class CombatEngine {
 
     if (target.kind === 'player') {
       if (this.ctx.settings.godMode) return;
-      target.hp = Math.max(0, target.hp - rawDamage);
+      const pl = target as PlayerEntity;
+      const mitigated = rawDamage * (1 - pl.terminusLightStacks * 0.06);
+      target.hp = Math.max(0, target.hp - mitigated);
       target.hitFlashTimer = 0.12;
       this.ctx.audio.playPlayerDamaged();
-      this.ctx.addFloatingText(target.x, 1.9, target.z, `-${Math.round(rawDamage)}`, '#ff4b5c', 0.9);
+      this.ctx.addFloatingText(target.x, 1.9, target.z, `-${Math.round(mitigated)}`, '#ff4b5c', 0.9);
       return;
     }
 
@@ -1222,6 +1312,23 @@ export class CombatEngine {
               this.ctx.audio.playHit(false);
               hitResolved = true;
               break;
+            } else if (pr.kind === 'jinx_r') {
+              if (u.kind === 'enemy_champ' || u.kind === 'dummy') {
+                const missingBonus = Math.round((u.maxHp - u.hp) * 0.25);
+                const mainDmg = pr.damage + missingBonus;
+                this.ctx.vfx.spawnBurst(u.x, 1.0, u.z, 0xff3b9a, 24, 6.5);
+                this.ctx.audio.playHit(true);
+                this.ctx.addFloatingText(u.x, 2.5, u.z, '초토화 로켓!', '#ff4fa3', 1.25);
+                for (const other of this.ctx.getEnemyUnits(false)) {
+                  if (!other.alive) continue;
+                  const d = Math.hypot(other.x - u.x, other.z - u.z);
+                  if (d <= pr.splashRadius) {
+                    this.applyDamage(other, other.id === u.id ? mainDmg : Math.round(mainDmg * 0.8), false, nowMs, true);
+                  }
+                }
+                hitResolved = true;
+                break;
+              }
             } else if (pr.kind === 'kog_q') {
               this.applyDamage(u, pr.damage, false, nowMs, true);
               u.shredTimer = 4.0;
@@ -1314,6 +1421,18 @@ export class CombatEngine {
         }
       }
 
+      if (bonus.hasTerminus) {
+        p.terminusDecayTimer = 5.0;
+        for (let t = 0; t < onHitTimes; t++) {
+          if (p.terminusNextDark) {
+            p.terminusDarkStacks = Math.min(3, p.terminusDarkStacks + 1);
+          } else {
+            p.terminusLightStacks = Math.min(3, p.terminusLightStacks + 1);
+          }
+          p.terminusNextDark = !p.terminusNextDark;
+        }
+      }
+
       if (keystone === 'lethal_tempo') {
         p.lethalTempoStacks = Math.min(6, p.lethalTempoStacks + 1);
         p.lethalTempoDecayTimer = 4.5;
@@ -1348,6 +1467,9 @@ export class CombatEngine {
     }
     if (bonus.armorPenPct > 0) {
       physDmg = Math.round(physDmg * (1 + bonus.armorPenPct / 100));
+    }
+    if (bonus.hasTerminus && p.terminusDarkStacks > 0) {
+      physDmg = Math.round(physDmg * (1 + p.terminusDarkStacks * 0.1));
     }
 
     // Combat rune damage amplification
@@ -1461,6 +1583,27 @@ export class CombatEngine {
           if (p.alive && Math.hypot(p.x - z.x, p.z - z.z) <= z.radius + p.radius * 0.4) {
             const eff = this.getEffectiveStats();
             this.applyDamage(p, 260 * (1 - eff.bonus.magicReducePct / 100), false, nowMs, false);
+          }
+          this.ctx.vfx.removeZoneAt(i);
+        }
+      } else if (z.kind === 'kog_r') {
+        const progress = Math.min(1, z.timer / z.duration);
+        if (z.fillMesh) z.fillMesh.scale.set(progress, progress, 1);
+        if (z.timer >= z.duration && !z.triggered) {
+          z.triggered = true;
+          this.ctx.vfx.spawnBurst(z.x, 0.7, z.z, 0xb76cff, 18, 5.5);
+          this.ctx.audio.playHit(true);
+          for (const u of this.ctx.getEnemyUnits(false)) {
+            if (!u.alive) continue;
+            if (Math.hypot(u.x - z.x, u.z - z.z) <= z.radius + u.radius * 0.5) {
+              const lowHp = u.hp / Math.max(1, u.maxHp) <= 0.4;
+              const raw = lowHp ? 360 : 180;
+              const finalDmg = Math.round(raw * (1 + p.terminusDarkStacks * 0.1));
+              this.applyDamage(u, finalDmg, false, nowMs, true);
+              if (lowHp) {
+                this.ctx.addFloatingText(u.x, 2.4, u.z, '곡사포 처형!', '#c77dff', 1.15);
+              }
+            }
           }
           this.ctx.vfx.removeZoneAt(i);
         }
