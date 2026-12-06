@@ -4,11 +4,12 @@ import {
   Keyboard,
   Lock,
   Maximize2,
+  ShoppingBag,
   Unlock,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CHAMPION_SPECS, formatKeyCodeLabel, SUMMONER_SPELLS } from '../game/constants';
+import { CHAMPION_SPECS, formatKeyCodeLabel, ITEM_CATALOG, SUMMONER_SPELLS } from '../game/constants';
 import { HudSnapshot, KeyBindings } from '../types/game';
 
 interface BottomHudProps {
@@ -19,6 +20,8 @@ interface BottomHudProps {
   onToggleCameraLock: () => void;
   onToggleTargetChampOnly: () => void;
   onOpenKeybinds: () => void;
+  onOpenShop: () => void;
+  onRemoveItemAt: (index: number) => void;
   onToggleFullscreen: () => void;
 }
 
@@ -30,6 +33,8 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   onToggleCameraLock,
   onToggleTargetChampOnly,
   onOpenKeybinds,
+  onOpenShop,
+  onRemoveItemAt,
   onToggleFullscreen,
 }) => {
   const spec = CHAMPION_SPECS[hud.championId];
@@ -196,8 +201,83 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             <span style={{ color: '#8e9bae' }}>사거리 </span>
             <strong style={{ color: '#f2c94c' }}>{hud.effectiveRange}</strong>
           </div>
+          {hud.critPct > 0 && (
+            <div>
+              <span style={{ color: '#8e9bae' }}>치명타 </span>
+              <strong style={{ color: '#ffd166' }}>{hud.critPct}%</strong>
+            </div>
+          )}
+          {hud.lifestealPct > 0 && (
+            <div>
+              <span style={{ color: '#8e9bae' }}>흡혈 </span>
+              <strong style={{ color: '#ff6b81' }}>{hud.lifestealPct}%</strong>
+            </div>
+          )}
         </div>
       </div>
+
+      {/* Live Item / Rune Stack Pills */}
+      {(hud.guinsooStacks > 0 ||
+        hud.lethalTempoStacks > 0 ||
+        hud.equippedItems.includes('guinsoo') ||
+        hud.equippedItems.includes('rfc')) && (
+        <div
+          style={{
+            position: 'absolute',
+            top: -28,
+            left: 14,
+            display: 'flex',
+            gap: 6,
+            pointerEvents: 'none',
+          }}
+        >
+          {hud.equippedItems.includes('guinsoo') && (
+            <div
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(12, 18, 28, 0.92)',
+                border: `1px solid ${hud.guinsooStacks >= 4 ? '#ff6b4a' : 'rgba(255,107,74,0.45)'}`,
+                color: '#ff8c66',
+              }}
+            >
+              구인수 {hud.guinsooStacks}/4 (+{hud.guinsooStacks * 8}% AS)
+            </div>
+          )}
+          {hud.lethalTempoStacks > 0 && (
+            <div
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(12, 18, 28, 0.92)',
+                border: '1px solid rgba(242,201,76,0.55)',
+                color: '#f2c94c',
+              }}
+            >
+              치속 {hud.lethalTempoStacks}/6
+            </div>
+          )}
+          {hud.equippedItems.includes('rfc') && (
+            <div
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(12, 18, 28, 0.92)',
+                border: `1px solid ${hud.rfcCharge >= 100 ? '#ffb84d' : 'rgba(255,184,77,0.4)'}`,
+                color: '#ffb84d',
+              }}
+            >
+              연사포 {hud.rfcCharge}%
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Divider */}
       <div style={{ width: 1, height: 64, background: 'rgba(200, 170, 110, 0.25)' }} />
@@ -367,6 +447,57 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             </span>
           </div>
         </div>
+      </div>
+
+      {/* Divider */}
+      <div style={{ width: 1, height: 64, background: 'rgba(200, 170, 110, 0.25)' }} />
+
+      {/* 6-Slot Item Inventory + Shop Button */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 30px)', gap: 4 }}>
+          {Array.from({ length: 6 }).map((_, idx) => {
+            const id = hud.equippedItems[idx];
+            const item = id ? ITEM_CATALOG[id] : null;
+            return (
+              <button
+                key={idx}
+                onClick={() => item && onRemoveItemAt(idx)}
+                title={item ? `${item.name}\n클릭 시 해제` : '빈 아이템 슬롯'}
+                className="hex-btn"
+                style={{
+                  width: 30,
+                  height: 30,
+                  borderRadius: 4,
+                  padding: 0,
+                  fontSize: 9,
+                  fontWeight: 800,
+                  color: item ? item.color : '#465366',
+                  borderColor: item ? item.color : 'rgba(200, 170, 110, 0.25)',
+                  cursor: item ? 'pointer' : 'default',
+                }}
+              >
+                {item ? item.shortName.slice(0, 3) : ''}
+              </button>
+            );
+          })}
+        </div>
+        <button
+          onClick={onOpenShop}
+          className="hex-btn hex-btn-gold-active"
+          style={{
+            padding: '3px 6px',
+            borderRadius: 4,
+            fontSize: 10,
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+          }}
+        >
+          <ShoppingBag size={11} />
+          아이템 상점
+        </button>
       </div>
 
       {/* Divider */}

@@ -1,5 +1,5 @@
-import { CancelRating, GameSettings } from '../types/game';
-import { ARENA_HALF_SIZE, CHAMPION_SPECS, LOL_SCALE, SUMMONER_SPELLS } from './constants';
+import { CancelRating, GameSettings, ItemId } from '../types/game';
+import { ARENA_HALF_SIZE, CHAMPION_SPECS, ITEM_CATALOG, LOL_SCALE, SUMMONER_SPELLS } from './constants';
 import { AudioEngine } from './AudioEngine';
 import { PlayerEntity, SimUnit } from './entities';
 import { TelemetryTracker } from './TelemetryTracker';
@@ -33,6 +33,62 @@ export function rateCancelDelay(delayMs: number, periodMs: number): CancelRating
   return 'LATE';
 }
 
+export interface ItemBonusTotals {
+  ad: number;
+  asPct: number;
+  msFlat: number;
+  msPct: number;
+  critPct: number;
+  lifestealPct: number;
+  onHitMagic: number;
+  armorPenPct: number;
+  hasGuinsoo: boolean;
+  hasKraken: boolean;
+  hasBotrk: boolean;
+  hasRunaan: boolean;
+  hasRfc: boolean;
+  hasIe: boolean;
+}
+
+export function computeItemBonuses(itemIds: ItemId[]): ItemBonusTotals {
+  const totals: ItemBonusTotals = {
+    ad: 0,
+    asPct: 0,
+    msFlat: 0,
+    msPct: 0,
+    critPct: 0,
+    lifestealPct: 0,
+    onHitMagic: 0,
+    armorPenPct: 0,
+    hasGuinsoo: false,
+    hasKraken: false,
+    hasBotrk: false,
+    hasRunaan: false,
+    hasRfc: false,
+    hasIe: false,
+  };
+  for (const id of itemIds) {
+    const spec = ITEM_CATALOG[id];
+    if (!spec) continue;
+    totals.ad += spec.ad;
+    totals.asPct += spec.asPct;
+    totals.msFlat += spec.msFlat;
+    totals.msPct += spec.msPct;
+    totals.critPct += spec.critPct;
+    totals.lifestealPct += spec.lifestealPct;
+    totals.onHitMagic += spec.onHitMagic;
+    totals.armorPenPct = Math.max(totals.armorPenPct, spec.armorPenPct);
+    if (id === 'guinsoo') totals.hasGuinsoo = true;
+    if (id === 'kraken') totals.hasKraken = true;
+    if (id === 'botrk') totals.hasBotrk = true;
+    if (id === 'runaan') totals.hasRunaan = true;
+    if (id === 'rfc') totals.hasRfc = true;
+    if (id === 'ie') totals.hasIe = true;
+  }
+  totals.critPct = Math.min(100, totals.critPct);
+  return totals;
+}
+
 export interface CombatContext {
   player: PlayerEntity;
   settings: GameSettings;
@@ -59,12 +115,24 @@ export class CombatEngine {
     rangeWorld: number;
     rangeLol: number;
     ad: number;
+    critPct: number;
+    lifestealPct: number;
+    bonus: ItemBonusTotals;
   } {
     const p = this.ctx.player;
     const s = this.ctx.settings;
     const spec = CHAMPION_SPECS[p.championId];
+    const bonus = computeItemBonuses(s.equippedItems);
 
-    let as = s.attackSpeed;
+    const itemAsAdd = (bonus.asPct / 100) * 0.65;
+    let as = s.attackSpeed + itemAsAdd;
+
+    const stackMult =
+      1 +
+      (bonus.hasGuinsoo ? p.guinsooStacks * 0.08 : 0) +
+      (s.lethalTempoEnabled ? p.lethalTempoStacks * 0.06 : 0);
+    as *= stackMult;
+
     if (p.championId === 'jinx') {
       if (!p.jinxRocketMode && p.jinxMinigunStacks > 0) {
         as *= 1 + p.jinxMinigunStacks * 0.15;
@@ -72,17 +140,17 @@ export class CombatEngine {
       if (p.jinxExcitedTimer > 0) {
         as *= 1.35;
       }
-      as = Math.min(6.0, as);
+      as = Math.min(6.5, as);
     } else if (p.championId === 'kogmaw') {
       if (p.kogWActiveTimer > 0) {
         as *= 1.55;
       }
-      as = Math.min(6.5, as);
+      as = Math.min(7.0, as);
     } else {
-      as = Math.min(5.5, as);
+      as = Math.min(6.5, as);
     }
 
-    let ms = s.moveSpeed;
+    let ms = (s.moveSpeed + bonus.msFlat) * (1 + bonus.msPct / 100);
     if (p.jinxExcitedTimer > 0) ms *= 1.7;
     if (p.ghostTimer > 0) ms *= 1.4;
     if (p.slowTimer > 0) ms *= 1 - p.slowFactor;
@@ -91,6 +159,7 @@ export class CombatEngine {
     let rangeLol = spec.baseRange + s.rangeBonus;
     if (p.championId === 'jinx' && p.jinxRocketMode) rangeLol += 200;
     if (p.championId === 'kogmaw' && p.kogWActiveTimer > 0) rangeLol += 210;
+    if (bonus.hasRfc && p.rfcCharge >= 100) rangeLol += 150;
     rangeLol = Math.max(350, rangeLol);
 
     return {
@@ -98,7 +167,10 @@ export class CombatEngine {
       ms: msWorld,
       rangeWorld: rangeLol * LOL_SCALE,
       rangeLol,
-      ad: spec.ad,
+      ad: spec.ad + bonus.ad,
+      critPct: bonus.critPct,
+      lifestealPct: bonus.lifestealPct,
+      bonus,
     };
   }
 
@@ -112,6 +184,7 @@ export class CombatEngine {
     p.hasMoveOrder = true;
     p.targetUnitId = null;
     p.attackMoveTargetPos = null;
+    p.autoAttackPaused = false;
   }
 
   public issueAttackTargetOrder(unit: SimUnit): void {
@@ -122,16 +195,13 @@ export class CombatEngine {
     p.targetUnitId = unit.id;
     p.attackMoveTargetPos = null;
     p.hasMoveOrder = false;
+    p.autoAttackPaused = false;
 
     if (p.attackPhase === 'READY') {
       const dist = Math.hypot(unit.x - p.x, unit.z - p.z);
       const { rangeWorld } = this.getEffectiveStats();
-      if (dist <= rangeWorld + unit.radius * 0.4) {
+      if (dist <= rangeWorld + unit.radius * 0.45) {
         this.beginWindup(unit);
-      } else {
-        p.targetX = unit.x;
-        p.targetZ = unit.z;
-        p.hasMoveOrder = true;
       }
     }
   }
@@ -140,6 +210,7 @@ export class CombatEngine {
     const p = this.ctx.player;
     if (!p.alive) return;
 
+    p.autoAttackPaused = false;
     const { rangeWorld } = this.getEffectiveStats();
     const candidates = this.ctx.getEnemyUnits(championsOnly);
     const chosen = this.selectAttackMoveTarget(cursorX, cursorZ, rangeWorld, candidates);
@@ -176,6 +247,7 @@ export class CombatEngine {
     p.targetZ = p.z;
     p.targetUnitId = null;
     p.attackMoveTargetPos = null;
+    p.autoAttackPaused = true;
   }
 
   public selectAttackMoveTarget(
@@ -597,6 +669,19 @@ export class CombatEngine {
         p.jinxMinigunStacks = 0;
       }
     }
+    if (p.guinsooDecayTimer > 0) {
+      p.guinsooDecayTimer -= dt;
+      if (p.guinsooDecayTimer <= 0) {
+        p.guinsooStacks = 0;
+        p.guinsooHitCounter = 0;
+      }
+    }
+    if (p.lethalTempoDecayTimer > 0) {
+      p.lethalTempoDecayTimer -= dt;
+      if (p.lethalTempoDecayTimer <= 0) {
+        p.lethalTempoStacks = 0;
+      }
+    }
 
     const stats = this.getEffectiveStats();
 
@@ -616,9 +701,9 @@ export class CombatEngine {
       p.vx = 0;
       p.vz = 0;
       if (p.dashTimer <= 0) {
-        // After tumble completes, preserve movement if player had no conflicting order
         p.targetX = p.x;
         p.targetZ = p.z;
+        p.hasMoveOrder = false;
       }
       this.updateProjectiles(dt, nowMs);
       this.updateZones(dt, nowMs);
@@ -645,10 +730,13 @@ export class CombatEngine {
       }
     }
 
+    const prevX = p.x;
+    const prevZ = p.z;
+
     // Target acquisition & movement when not in WINDUP
     if (p.attackPhase !== 'WINDUP' && p.stunTimer <= 0) {
       // Attack-move auto-acquire while moving
-      if (p.attackMoveTargetPos && p.attackPhase === 'READY') {
+      if (p.attackMoveTargetPos) {
         const autoTarget = this.selectAttackMoveTarget(
           p.attackMoveTargetPos.x,
           p.attackMoveTargetPos.z,
@@ -656,14 +744,19 @@ export class CombatEngine {
           this.ctx.getEnemyUnits(championsOnly)
         );
         if (autoTarget) {
-          this.beginWindup(autoTarget);
-          this.updateProjectiles(dt, nowMs);
-          this.updateZones(dt, nowMs);
-          return;
+          p.targetUnitId = autoTarget.id;
+          p.attackMoveTargetPos = null;
+          p.hasMoveOrder = false;
+          if (p.attackPhase === 'READY') {
+            this.beginWindup(autoTarget);
+            this.updateProjectiles(dt, nowMs);
+            this.updateZones(dt, nowMs);
+            return;
+          }
         }
       }
 
-      // Direct target chasing / re-attacking when READY
+      // Direct target chasing / continuous re-attacking when READY
       if (p.targetUnitId) {
         const target = this.ctx.getAllUnits().find((u) => u.id === p.targetUnitId);
         if (!target || !target.alive) {
@@ -678,9 +771,32 @@ export class CombatEngine {
               return;
             }
           } else if (!p.hasMoveOrder && p.rootedTimer <= 0) {
-            // Walk into range
+            // Walk dynamically into range
             this.movePlayerToward(target.x, target.z, stats.ms, dt);
           }
+        }
+      }
+
+      // Idle LoL Auto-Attack: automatically attack nearest in-range enemy when standing idle
+      if (
+        !p.targetUnitId &&
+        !p.hasMoveOrder &&
+        p.attackPhase === 'READY' &&
+        this.ctx.settings.autoAttackEnabled &&
+        !p.autoAttackPaused
+      ) {
+        const nextTarget = this.selectAttackMoveTarget(
+          p.x,
+          p.z,
+          stats.rangeWorld,
+          this.ctx.getEnemyUnits(championsOnly)
+        );
+        if (nextTarget) {
+          p.targetUnitId = nextTarget.id;
+          this.beginWindup(nextTarget);
+          this.updateProjectiles(dt, nowMs);
+          this.updateZones(dt, nowMs);
+          return;
         }
       }
 
@@ -695,6 +811,11 @@ export class CombatEngine {
         p.vx = 0;
         p.vz = 0;
       }
+    }
+
+    const moved = Math.hypot(p.x - prevX, p.z - prevZ);
+    if (moved > 0 && stats.bonus.hasRfc) {
+      p.rfcCharge = Math.min(100, p.rfcCharge + moved * 14);
     }
 
     this.updateProjectiles(dt, nowMs);
@@ -729,21 +850,20 @@ export class CombatEngine {
   private firePlayerProjectile(nowMs: number): void {
     const p = this.ctx.player;
     const spec = CHAMPION_SPECS[p.championId];
+    const stats = this.getEffectiveStats();
     const units = this.ctx.getAllUnits();
     let target = units.find((u) => u.id === p.targetUnitId && u.alive);
 
     if (!target) {
-      // Fallback closest enemy in range
-      const { rangeWorld } = this.getEffectiveStats();
       target =
-        this.selectAttackMoveTarget(p.x, p.z, rangeWorld, this.ctx.getEnemyUnits(false)) ?? undefined;
+        this.selectAttackMoveTarget(p.x, p.z, stats.rangeWorld, this.ctx.getEnemyUnits(false)) ?? undefined;
     }
     if (!target) return;
 
     p.attackRecoil = 1.0;
     this.ctx.telemetry.recordAutoFired();
 
-    let dmg = spec.ad;
+    let dmg = stats.ad;
     let isRocket = false;
     let color = 0xf0e6d2;
     let size = 0.11;
@@ -775,6 +895,17 @@ export class CombatEngine {
       }
     }
 
+    if (stats.bonus.hasRfc) {
+      if (p.rfcCharge >= 100) {
+        p.rfcCharge = 0;
+        dmg += 60;
+        color = 0xffb84d;
+        size = 0.15;
+      } else {
+        p.rfcCharge = Math.min(100, p.rfcCharge + 18);
+      }
+    }
+
     this.ctx.audio.playAttack(p.championId, isRocket || color === 0x3be8b0 || p.kogWActiveTimer > 0);
     this.ctx.vfx.spawnProjectile({
       x: p.x,
@@ -793,6 +924,39 @@ export class CombatEngine {
       color,
       size,
     });
+
+    // Runaan's Hurricane secondary bolts (up to 2 nearby enemies)
+    if (stats.bonus.hasRunaan) {
+      const secondaryTargets = this.ctx
+        .getEnemyUnits(false)
+        .filter(
+          (u) =>
+            u.alive &&
+            u.id !== target!.id &&
+            Math.hypot(u.x - target!.x, u.z - target!.z) <= 4.5
+        )
+        .slice(0, 2);
+
+      for (const extra of secondaryTargets) {
+        this.ctx.vfx.spawnProjectile({
+          x: p.x,
+          y: 0.85,
+          z: p.z,
+          targetId: extra.id,
+          vx: 0,
+          vz: 0,
+          speed: projSpeed * 0.95,
+          damage: Math.round(stats.ad * 0.55),
+          isPlayerAuto: true,
+          splashRadius: 0,
+          ownerTeam: 'blue',
+          kind: 'runaan_bolt',
+          life: 1.6,
+          color: 0x2ecc71,
+          size: 0.09,
+        });
+      }
+    }
     void nowMs;
   }
 
@@ -915,6 +1079,15 @@ export class CombatEngine {
                 hitResolved = true;
                 break;
               }
+            } else if (pr.kind === 'adc_pierce') {
+              if (u.kind === 'player') {
+                this.applyDamage(u, pr.damage, false, nowMs, false);
+                u.slowTimer = 1.0;
+                u.slowFactor = 0.25;
+                this.ctx.vfx.spawnBurst(u.x, 0.9, u.z, 0xff7b47, 10, 4.2);
+                hitResolved = true;
+                break;
+              }
             }
           }
         }
@@ -953,12 +1126,86 @@ export class CombatEngine {
     }
 
     // Player auto-attack hit
-    let totalDmg = pr.damage;
-    if (p.championId === 'kogmaw' && p.kogWActiveTimer > 0) {
-      totalDmg += Math.round(target.maxHp * 0.06);
+    const { bonus } = this.getEffectiveStats();
+    const isPrimary = pr.kind !== 'runaan_bolt';
+    let physDmg = pr.damage;
+    let onHitTimes = 1;
+
+    if (isPrimary) {
+      if (bonus.hasGuinsoo) {
+        p.guinsooStacks = Math.min(4, p.guinsooStacks + 1);
+        p.guinsooDecayTimer = 3.5;
+        p.guinsooHitCounter += 1;
+        if (p.guinsooStacks >= 4 && p.guinsooHitCounter % 3 === 0) {
+          onHitTimes = 2;
+          this.ctx.vfx.spawnBurst(target.x, 1.05, target.z, 0xff6b4a, 10, 4.5);
+          this.ctx.addFloatingText(p.x, 2.2, p.z, '환영 타격!', '#ff8c66', 0.95);
+        }
+      }
+
+      if (this.ctx.settings.lethalTempoEnabled) {
+        p.lethalTempoStacks = Math.min(6, p.lethalTempoStacks + 1);
+        p.lethalTempoDecayTimer = 4.5;
+      }
+
+      if (bonus.hasKraken) {
+        p.krakenHitCounter = (p.krakenHitCounter + 1) % 3;
+        if (p.krakenHitCounter === 0) {
+          physDmg += 140;
+          this.ctx.vfx.spawnBurst(target.x, 1.0, target.z, 0x3ec7ff, 12, 4.8);
+          this.ctx.addFloatingText(target.x, 2.15, target.z, '크라켄 +140!', '#3ec7ff', 1.0);
+        }
+      }
     }
 
+    if (bonus.critPct > 0 && Math.random() * 100 < bonus.critPct) {
+      physDmg = Math.round(physDmg * (bonus.hasIe ? 2.15 : 1.75));
+    }
+    if (bonus.armorPenPct > 0) {
+      physDmg = Math.round(physDmg * (1 + bonus.armorPenPct / 100));
+    }
+
+    let onHitTotal = 0;
+    for (let hit = 0; hit < onHitTimes; hit++) {
+      if (!target.alive && target.kind !== 'dummy') break;
+      if (bonus.onHitMagic > 0) {
+        onHitTotal += bonus.onHitMagic;
+      }
+      if (bonus.hasBotrk) {
+        onHitTotal += Math.max(25, Math.round(target.hp * 0.06));
+      }
+      if (p.championId === 'kogmaw' && p.kogWActiveTimer > 0) {
+        onHitTotal += Math.round(target.maxHp * 0.06);
+      }
+
+      // Vayne W Silver Bolts 3-hit proc (triggers twice on Guinsoo Phantom Hit!)
+      if (p.championId === 'vayne') {
+        if (p.vayneLastTargetId && p.vayneLastTargetId !== target.id) {
+          const prev = this.ctx.getAllUnits().find((u) => u.id === p.vayneLastTargetId);
+          if (prev) prev.silverStacks = 0;
+        }
+        p.vayneLastTargetId = target.id;
+        target.silverStacks += 1;
+        target.silverStackTimer = 3.5;
+        if (target.silverStacks >= 3) {
+          target.silverStacks = 0;
+          const trueDmg = Math.max(95, Math.round(target.maxHp * 0.12));
+          this.applyDamage(target, trueDmg, true, nowMs, true, true);
+          this.ctx.audio.playSilverBoltsProc();
+          this.ctx.vfx.spawnBurst(target.x, 1.0, target.z, 0xe8f9ff, 14, 5.4);
+          this.ctx.addFloatingText(target.x, 2.35, target.z, `은화살 ${trueDmg}!`, '#ffffff', 1.15);
+        }
+      }
+    }
+
+    const totalDmg = physDmg + onHitTotal;
     this.applyDamage(target, totalDmg, true, nowMs, true);
+
+    if (bonus.lifestealPct > 0 && p.alive) {
+      const heal = Math.max(1, Math.round(physDmg * (bonus.lifestealPct / 100)));
+      p.hp = Math.min(p.maxHp, p.hp + heal);
+    }
+
     this.ctx.audio.playHit(pr.splashRadius > 0);
     this.ctx.vfx.spawnBurst(
       target.x,
@@ -976,25 +1223,6 @@ export class CombatEngine {
         if (Math.hypot(other.x - target.x, other.z - target.z) <= pr.splashRadius) {
           this.applyDamage(other, Math.round(totalDmg * 0.85), true, nowMs, true);
         }
-      }
-    }
-
-    // Vayne W Silver Bolts 3-hit proc
-    if (p.championId === 'vayne') {
-      if (p.vayneLastTargetId && p.vayneLastTargetId !== target.id) {
-        const prev = this.ctx.getAllUnits().find((u) => u.id === p.vayneLastTargetId);
-        if (prev) prev.silverStacks = 0;
-      }
-      p.vayneLastTargetId = target.id;
-      target.silverStacks += 1;
-      target.silverStackTimer = 3.5;
-      if (target.silverStacks >= 3) {
-        target.silverStacks = 0;
-        const trueDmg = Math.max(95, Math.round(target.maxHp * 0.12));
-        this.applyDamage(target, trueDmg, true, nowMs, true, true);
-        this.ctx.audio.playSilverBoltsProc();
-        this.ctx.vfx.spawnBurst(target.x, 1.0, target.z, 0xe8f9ff, 14, 5.4);
-        this.ctx.addFloatingText(target.x, 2.35, target.z, `은화살 ${trueDmg}!`, '#ffffff', 1.15);
       }
     }
   }

@@ -1,18 +1,32 @@
 import React, { useState } from 'react';
-import { ChevronLeft, ChevronRight, RefreshCw, Shield, Sliders, Swords, Trophy } from 'lucide-react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  RefreshCw,
+  Shield,
+  ShoppingBag,
+  Sliders,
+  Swords,
+  Trophy,
+} from 'lucide-react';
 import { CHAMPION_SPECS } from '../game/constants';
-import { ChampionId, GameSettings } from '../types/game';
+import { ChampionId, GameSettings, ItemId } from '../types/game';
 
 interface SandboxControlsProps {
   settings: GameSettings;
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onResetCooldowns: () => void;
+  onOpenShop: () => void;
+  onToggleGuinsoo: () => void;
 }
 
 export const SandboxControls: React.FC<SandboxControlsProps> = ({
   settings,
   onUpdateSettings,
   onResetCooldowns,
+  onOpenShop,
+  onToggleGuinsoo,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -162,6 +176,45 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         <div style={{ fontSize: 10, color: '#8e9bae', marginTop: 4 }}>
           {CHAMPION_SPECS[settings.championId].roleTag}
         </div>
+      </div>
+
+      {/* Quick Item Shop & Guinsoo Shortcut */}
+      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+        <button
+          onClick={onOpenShop}
+          className="hex-btn hex-btn-gold-active"
+          style={{
+            padding: '6px 8px',
+            borderRadius: 6,
+            fontSize: 11,
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 5,
+          }}
+        >
+          <ShoppingBag size={12} />
+          아이템 ({settings.equippedItems.length}/6)
+        </button>
+        <button
+          onClick={onToggleGuinsoo}
+          className={`hex-btn ${settings.equippedItems.includes('guinsoo' as ItemId) ? 'hex-btn-active' : ''}`}
+          style={{
+            padding: '6px 8px',
+            borderRadius: 6,
+            fontSize: 11,
+            fontWeight: 700,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            borderColor: settings.equippedItems.includes('guinsoo' as ItemId) ? '#ff6b4a' : undefined,
+          }}
+        >
+          <Flame size={12} color="#ff6b4a" />
+          구인수 장착
+        </button>
       </div>
 
       {/* Stat Sliders */}
@@ -318,6 +371,8 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
       >
         <div style={{ color: '#9aa8b8', marginBottom: 2 }}>조작 & 피드백 옵션</div>
         {[
+          { key: 'autoAttackEnabled' as const, label: '자동 공격 유지 (LoL 기본)' },
+          { key: 'lethalTempoEnabled' as const, label: '치명적 속도 룬 (공속 중첩)' },
           { key: 'showRhythmBar' as const, label: '선딜/후딜 리듬 바 표시' },
           { key: 'alwaysShowRange' as const, label: '공격 사거리 항상 표시' },
           { key: 'attackMoveOnCursor' as const, label: '커서 근처 우선 타겟팅' },

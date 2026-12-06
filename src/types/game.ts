@@ -10,6 +10,35 @@ export type TargetChampOnlyMode = 'toggle' | 'hold';
 
 export type CancelRating = 'PERFECT' | 'GOOD' | 'LATE';
 
+export type ItemId =
+  | 'guinsoo'
+  | 'berserkers'
+  | 'kraken'
+  | 'botrk'
+  | 'runaan'
+  | 'phantom_dancer'
+  | 'rfc'
+  | 'wits_end'
+  | 'ie'
+  | 'ldr';
+
+export interface ItemSpec {
+  id: ItemId;
+  name: string;
+  shortName: string;
+  color: string;
+  ad: number;
+  asPct: number;
+  msFlat: number;
+  msPct: number;
+  critPct: number;
+  lifestealPct: number;
+  onHitMagic: number;
+  armorPenPct: number;
+  passiveTitle?: string;
+  passiveDesc?: string;
+}
+
 export interface KeyBindings {
   attackMove: string;
   attackMoveClick: string;
@@ -43,6 +72,9 @@ export interface GameSettings {
   targetChampOnlyMode: TargetChampOnlyMode;
   volume: number;
   muted: boolean;
+  equippedItems: ItemId[];
+  autoAttackEnabled: boolean;
+  lethalTempoEnabled: boolean;
 }
 
 export interface SkillSlotSpec {
@@ -119,6 +151,13 @@ export interface HudSnapshot {
   effectiveAS: number;
   effectiveMS: number;
   effectiveRange: number;
+  critPct: number;
+  lifestealPct: number;
+  guinsooStacks: number;
+  lethalTempoStacks: number;
+  krakenStacks: number;
+  rfcCharge: number;
+  equippedItems: ItemId[];
   attackPhase: AttackPhase;
   windupProgress: number;
   cooldownProgress: number;

@@ -4,6 +4,7 @@ import {
   ChampionId,
   GameSettings,
   HudSnapshot,
+  ItemId,
   KeyBindings,
 } from '../types/game';
 import { AudioEngine } from './AudioEngine';
@@ -231,6 +232,14 @@ export class GameEngine {
       vayneQEnhancedTimer: 0,
       vayneLastTargetId: null,
       ghostTimer: 0,
+      autoAttackPaused: false,
+      guinsooStacks: 0,
+      guinsooDecayTimer: 0,
+      guinsooHitCounter: 0,
+      lethalTempoStacks: 0,
+      lethalTempoDecayTimer: 0,
+      krakenHitCounter: 0,
+      rfcCharge: 0,
     };
   }
 
@@ -319,6 +328,28 @@ export class GameEngine {
 
   public toggleTargetChampionsOnly(): void {
     this.input.isTargetChampionsOnly = !this.input.isTargetChampionsOnly;
+    this.emitHudSnapshot();
+  }
+
+  public equipItem(id: ItemId): void {
+    if (this.settings.equippedItems.length >= 6) return;
+    this.settings.equippedItems = [...this.settings.equippedItems, id];
+    this.emitHudSnapshot();
+  }
+
+  public removeItemAt(index: number): void {
+    this.settings.equippedItems = this.settings.equippedItems.filter((_, i) => i !== index);
+    this.player.guinsooStacks = 0;
+    this.player.guinsooHitCounter = 0;
+    this.player.krakenHitCounter = 0;
+    this.emitHudSnapshot();
+  }
+
+  public setEquippedItems(items: ItemId[]): void {
+    this.settings.equippedItems = items.slice(0, 6);
+    this.player.guinsooStacks = 0;
+    this.player.guinsooHitCounter = 0;
+    this.player.krakenHitCounter = 0;
     this.emitHudSnapshot();
   }
 
@@ -817,6 +848,13 @@ export class GameEngine {
       effectiveAS: Number(eff.as.toFixed(2)),
       effectiveMS: Math.round(eff.ms / LOL_SCALE),
       effectiveRange: Math.round(eff.rangeLol),
+      critPct: eff.critPct,
+      lifestealPct: eff.lifestealPct,
+      guinsooStacks: p.guinsooStacks,
+      lethalTempoStacks: p.lethalTempoStacks,
+      krakenStacks: p.krakenHitCounter,
+      rfcCharge: Math.round(p.rfcCharge),
+      equippedItems: [...this.settings.equippedItems],
       attackPhase: p.attackPhase,
       windupProgress:
         p.attackPhase === 'WINDUP' ? p.windupTimer / Math.max(0.001, p.windupDuration) : 0,

@@ -79,6 +79,15 @@ export interface PlayerEntity extends SimUnit {
   vayneLastTargetId: string | null;
 
   ghostTimer: number;
+
+  autoAttackPaused: boolean;
+  guinsooStacks: number;
+  guinsooDecayTimer: number;
+  guinsooHitCounter: number;
+  lethalTempoStacks: number;
+  lethalTempoDecayTimer: number;
+  krakenHitCounter: number;
+  rfcCharge: number;
 }
 
 export interface EnemyChampEntity extends SimUnit {

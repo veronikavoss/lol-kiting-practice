@@ -70,8 +70,8 @@ export class EnemyAIManager {
     const posMap: Record<EnemyArchetype | 'dummy', [number, number]> = {
       dummy: [3.2, -3.2],
       bruiser: [7.8, -7.8],
-      mage: [9.5, -4.5],
-      adc: [4.5, -9.5],
+      mage: [6.2, -4.5],
+      adc: [3.0, -5.8],
     };
     const [defaultX, defaultZ] = posMap[archetype];
     const x = customX ?? defaultX;
@@ -84,8 +84,8 @@ export class EnemyAIManager {
     const specMap = {
       dummy: { label: '훈련용 허수아비', hp: 10000, spd: 0, range: 0, radius: 0.48 },
       bruiser: { label: '돌진 브루저', hp: Math.round(1850 * waveScale), spd: 345 * LOL_SCALE, range: 1.55, radius: 0.56 },
-      mage: { label: '스킬샷 메이지', hp: Math.round(1350 * waveScale), spd: 315 * LOL_SCALE, range: 6.4, radius: 0.46 },
-      adc: { label: '맞딜 원딜', hp: Math.round(1400 * waveScale), spd: 335 * LOL_SCALE, range: 5.5, radius: 0.46 },
+      mage: { label: '스킬샷 메이지', hp: Math.round(1350 * waveScale), spd: 315 * LOL_SCALE, range: 6.0, radius: 0.46 },
+      adc: { label: '맞딜 원딜', hp: Math.round(1400 * waveScale), spd: 345 * LOL_SCALE, range: 5.6, radius: 0.46 },
     }[archetype];
 
     this.enemies.push({
@@ -253,7 +253,7 @@ export class EnemyAIManager {
           onDamagePlayer(95);
         }
       } else if (e.archetype === 'mage') {
-        // Mage: stay around 6.5u + predictive lead-shot snare + delayed blast
+        // Mage: stay around 5.8u + predictive lead-shot snare + delayed blast + basic autos
         if (e.aiActionCooldown <= 0 && dist < 10.5) {
           const useAoe = Math.random() > 0.45;
           e.aiActionCooldown = 3.8;
@@ -288,29 +288,74 @@ export class EnemyAIManager {
             });
           }
           e.attackRecoil = 0.8;
+        } else if (dist <= e.attackRange + 0.2 && e.attackCooldown <= 0) {
+          e.attackCooldown = 1.25;
+          e.attackRecoil = 0.65;
+          this.vfx.spawnProjectile({
+            x: e.x,
+            y: 0.9,
+            z: e.z,
+            targetId: player.id,
+            vx: 0,
+            vz: 0,
+            speed: 14,
+            damage: 55,
+            isPlayerAuto: false,
+            splashRadius: 0,
+            ownerTeam: 'red',
+            kind: 'auto',
+            life: 1.4,
+            color: 0xc97bff,
+            size: 0.11,
+          });
         }
 
         if (e.rootedTimer <= 0) {
-          if (dist < 4.5) {
-            // Back off
+          if (dist < 4.0) {
             e.x = this.clampCoord(e.x - nx * moveSpd * dt);
             e.z = this.clampCoord(e.z - nz * moveSpd * dt);
             isMoving = true;
-          } else if (dist > 8.2) {
+          } else if (dist > 5.8) {
             e.x = this.clampCoord(e.x + nx * moveSpd * dt);
             e.z = this.clampCoord(e.z + nz * moveSpd * dt);
             isMoving = true;
           }
         }
       } else if (e.archetype === 'adc') {
-        // Enemy ADC: self-kiting marksman spacing around 5.2u
+        // Enemy ADC: aggressively engages inside 5.6u, fires autos & piercing arrow, kites at 3.4..4.9u
         e.strafeFlipTimer -= dt;
         if (e.strafeFlipTimer <= 0) {
           e.strafeSign *= -1;
-          e.strafeFlipTimer = 1.2 + Math.random() * 1.2;
+          e.strafeFlipTimer = 1.1 + Math.random() * 1.0;
         }
 
-        if (dist <= e.attackRange + 0.4 && e.attackCooldown <= 0) {
+        if (e.aiActionCooldown <= 0 && dist <= 8.5) {
+          e.aiActionCooldown = 4.6;
+          const leadT = Math.min(0.4, dist / 15.5);
+          const tx = player.x + player.vx * leadT;
+          const tz = player.z + player.vz * leadT;
+          const ldx = tx - e.x;
+          const ldz = tz - e.z;
+          const lDist = Math.max(0.01, Math.hypot(ldx, ldz));
+          this.vfx.spawnProjectile({
+            x: e.x,
+            y: 0.9,
+            z: e.z,
+            targetId: null,
+            vx: (ldx / lDist) * 15.5,
+            vz: (ldz / lDist) * 15.5,
+            speed: 15.5,
+            damage: 105,
+            isPlayerAuto: false,
+            splashRadius: 0,
+            ownerTeam: 'red',
+            kind: 'adc_pierce',
+            life: 0.9,
+            color: 0xff7b47,
+            size: 0.18,
+          });
+          e.attackRecoil = 0.85;
+        } else if (dist <= e.attackRange + 0.25 && e.attackCooldown <= 0) {
           e.attackCooldown = 0.72;
           e.attackRecoil = 0.8;
           this.vfx.spawnProjectile({
@@ -333,11 +378,11 @@ export class EnemyAIManager {
         }
 
         if (e.rootedTimer <= 0) {
-          if (dist < 4.0) {
+          if (dist < 3.4) {
             e.x = this.clampCoord(e.x - nx * moveSpd * dt);
             e.z = this.clampCoord(e.z - nz * moveSpd * dt);
             isMoving = true;
-          } else if (dist > 6.2) {
+          } else if (dist > 4.9) {
             e.x = this.clampCoord(e.x + nx * moveSpd * dt);
             e.z = this.clampCoord(e.z + nz * moveSpd * dt);
             isMoving = true;

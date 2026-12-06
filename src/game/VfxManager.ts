@@ -29,7 +29,17 @@ export interface ProjectileVfx {
   isPlayerAuto: boolean;
   splashRadius: number;
   ownerTeam: 'blue' | 'red';
-  kind: 'auto' | 'rocket' | 'jinx_w' | 'kog_q' | 'kog_e' | 'vayne_e' | 'mage_snare' | 'minion_orb';
+  kind:
+    | 'auto'
+    | 'rocket'
+    | 'runaan_bolt'
+    | 'jinx_w'
+    | 'kog_q'
+    | 'kog_e'
+    | 'vayne_e'
+    | 'mage_snare'
+    | 'adc_pierce'
+    | 'minion_orb';
   life: number;
   hitIds: Set<string>;
 }
