@@ -102,6 +102,8 @@ export class MinionSystem {
       shredTimer: 0,
       silverStacks: 0,
       silverStackTimer: 0,
+      ptaStacks: 0,
+      ptaExposedTimer: 0,
       baseSpeed: 2.35,
       attackRange: isMelee ? 1.1 : 3.6,
       attackDamage: isMelee ? 16 : 24,

@@ -113,6 +113,8 @@ export class EnemyAIManager {
       shredTimer: 0,
       silverStacks: 0,
       silverStackTimer: 0,
+      ptaStacks: 0,
+      ptaExposedTimer: 0,
       baseSpeed: specMap.spd,
       attackRange: specMap.range,
       attackCooldown: 0.8,

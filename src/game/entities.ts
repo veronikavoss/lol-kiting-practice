@@ -31,6 +31,9 @@ export interface SimUnit {
   // Vayne W Silver Bolts
   silverStacks: number;
   silverStackTimer: number;
+  // PTA Rune
+  ptaStacks: number;
+  ptaExposedTimer: number;
 }
 
 export interface PlayerEntity extends SimUnit {
@@ -88,6 +91,15 @@ export interface PlayerEntity extends SimUnit {
   lethalTempoDecayTimer: number;
   krakenHitCounter: number;
   rfcCharge: number;
+
+  // Runes runtime state
+  fleetCharge: number;
+  fleetMsTimer: number;
+  hobStacks: number;
+  hobCooldown: number;
+  nimbusTimer: number;
+  tasteOfBloodCooldown: number;
+  ptaLastTargetId: string | null;
 }
 
 export interface EnemyChampEntity extends SimUnit {

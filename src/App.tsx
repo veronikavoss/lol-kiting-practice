@@ -4,27 +4,58 @@ import { ChallengeOverlay } from './components/ChallengeOverlay';
 import { ItemShopModal } from './components/ItemShopModal';
 import { KeybindModal } from './components/KeybindModal';
 import { RhythmBar } from './components/RhythmBar';
+import { RuneModal } from './components/RuneModal';
 import { SandboxControls } from './components/SandboxControls';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import { UnitBarsOverlay } from './components/UnitBarsOverlay';
 import {
   DEFAULT_KEYBINDS,
+  DEFAULT_RUNES,
   DEFAULT_SETTINGS,
   KEYBIND_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
 } from './game/constants';
 import { GameEngine } from './game/GameEngine';
-import { GameSettings, HudSnapshot, ItemId, KeyBindings, TargetChampOnlyMode } from './types/game';
+import {
+  BootsId,
+  GameSettings,
+  HudSnapshot,
+  ItemId,
+  KeyBindings,
+  RuneConfig,
+  TargetChampOnlyMode,
+} from './types/game';
 
 function loadInitialSettings(): GameSettings {
   try {
     const raw = localStorage.getItem(SETTINGS_STORAGE_KEY);
     if (!raw) return DEFAULT_SETTINGS;
     const parsed = JSON.parse(raw);
+    const rawItems: string[] = Array.isArray(parsed.equippedItems) ? parsed.equippedItems : [];
+    const hadBerserkers = rawItems.includes('berserkers');
+    const filteredItems = rawItems.filter((x) => x !== 'berserkers').slice(0, 6) as ItemId[];
+    const migratedBoots: BootsId | null =
+      parsed.equippedBoots !== undefined ? parsed.equippedBoots : hadBerserkers ? 'berserkers' : null;
+    const runes: RuneConfig = parsed.runes
+      ? {
+          ...DEFAULT_RUNES,
+          ...parsed.runes,
+          secondary: Array.isArray(parsed.runes.secondary)
+            ? parsed.runes.secondary.slice(0, 2)
+            : DEFAULT_RUNES.secondary,
+          shards:
+            Array.isArray(parsed.runes.shards) && parsed.runes.shards.length === 3
+              ? parsed.runes.shards
+              : DEFAULT_RUNES.shards,
+        }
+      : DEFAULT_RUNES;
+
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
-      equippedItems: Array.isArray(parsed.equippedItems) ? parsed.equippedItems.slice(0, 6) : [],
+      equippedBoots: migratedBoots,
+      equippedItems: filteredItems,
+      runes,
     };
   } catch {
     return DEFAULT_SETTINGS;
@@ -51,6 +82,7 @@ export function App() {
   const [keybinds, setKeybinds] = useState<KeyBindings>(loadInitialKeybinds);
   const [keybindModalOpen, setKeybindModalOpen] = useState(false);
   const [itemShopOpen, setItemShopOpen] = useState(false);
+  const [runeModalOpen, setRuneModalOpen] = useState(false);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
 
   useEffect(() => {
@@ -146,16 +178,42 @@ export function App() {
     });
   }, []);
 
-  const handleSetEquippedItems = useCallback((items: ItemId[]) => {
-    const clamped = items.slice(0, 6);
+  const handleSetBoots = useCallback((bootsId: BootsId | null) => {
     setSettings((prev) => {
-      const next = { ...prev, equippedItems: clamped };
+      const next = { ...prev, equippedBoots: bootsId };
       try {
         localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
       } catch {
         // ignore
       }
-      engineRef.current?.setEquippedItems(clamped);
+      engineRef.current?.setBoots(bootsId);
+      return next;
+    });
+  }, []);
+
+  const handleApplyBuildPreset = useCallback((boots: BootsId | null, items: ItemId[]) => {
+    const clamped = items.slice(0, 6);
+    setSettings((prev) => {
+      const next = { ...prev, equippedBoots: boots, equippedItems: clamped };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      engineRef.current?.applyBuildPreset(boots, clamped);
+      return next;
+    });
+  }, []);
+
+  const handleChangeRunes = useCallback((runes: RuneConfig) => {
+    setSettings((prev) => {
+      const next = { ...prev, runes };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      engineRef.current?.updateRunes(runes);
       return next;
     });
   }, []);
@@ -208,6 +266,7 @@ export function App() {
         onUpdateSettings={handleUpdateSettings}
         onResetCooldowns={() => engineRef.current?.resetCooldowns()}
         onOpenShop={() => setItemShopOpen(true)}
+        onOpenRunes={() => setRuneModalOpen(true)}
         onToggleGuinsoo={handleToggleGuinsoo}
       />
 
@@ -249,7 +308,9 @@ export function App() {
           onToggleTargetChampOnly={() => engineRef.current?.toggleTargetChampionsOnly()}
           onOpenKeybinds={() => setKeybindModalOpen(true)}
           onOpenShop={() => setItemShopOpen(true)}
+          onOpenRunes={() => setRuneModalOpen(true)}
           onRemoveItemAt={handleRemoveItemAt}
+          onClearBoots={() => handleSetBoots(null)}
           onToggleFullscreen={handleToggleFullscreen}
         />
       )}
@@ -257,11 +318,21 @@ export function App() {
       {/* Item Shop Modal */}
       <ItemShopModal
         open={itemShopOpen}
+        equippedBoots={settings.equippedBoots}
         equippedItems={settings.equippedItems}
+        onSetBoots={handleSetBoots}
         onEquipItem={handleEquipItem}
         onRemoveItemAt={handleRemoveItemAt}
-        onApplyPreset={handleSetEquippedItems}
+        onApplyPreset={handleApplyBuildPreset}
         onClose={() => setItemShopOpen(false)}
+      />
+
+      {/* Rune Simulator Modal */}
+      <RuneModal
+        open={runeModalOpen}
+        runes={settings.runes}
+        onChangeRunes={handleChangeRunes}
+        onClose={() => setRuneModalOpen(false)}
       />
 
       {/* Keybind Modal */}

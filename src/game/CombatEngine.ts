@@ -1,5 +1,12 @@
-import { CancelRating, GameSettings, ItemId } from '../types/game';
-import { ARENA_HALF_SIZE, CHAMPION_SPECS, ITEM_CATALOG, LOL_SCALE, SUMMONER_SPELLS } from './constants';
+import { BootsId, CancelRating, GameSettings, ItemId, RuneConfig } from '../types/game';
+import {
+  ARENA_HALF_SIZE,
+  BOOTS_CATALOG,
+  CHAMPION_SPECS,
+  ITEM_CATALOG,
+  LOL_SCALE,
+  SUMMONER_SPELLS,
+} from './constants';
 import { AudioEngine } from './AudioEngine';
 import { PlayerEntity, SimUnit } from './entities';
 import { TelemetryTracker } from './TelemetryTracker';
@@ -42,7 +49,11 @@ export interface ItemBonusTotals {
   lifestealPct: number;
   onHitMagic: number;
   armorPenPct: number;
+  tenacityPct: number;
+  slowResistPct: number;
+  magicReducePct: number;
   hasGuinsoo: boolean;
+  hasNavori: boolean;
   hasKraken: boolean;
   hasBotrk: boolean;
   hasRunaan: boolean;
@@ -50,7 +61,79 @@ export interface ItemBonusTotals {
   hasIe: boolean;
 }
 
-export function computeItemBonuses(itemIds: ItemId[]): ItemBonusTotals {
+export interface RuneBonusTotals {
+  ad: number;
+  asPct: number;
+  msPct: number;
+  lifestealPct: number;
+  bonusHp: number;
+  abilityHaste: number;
+  tenacityPct: number;
+  slowResistPct: number;
+  hasCelerity: boolean;
+  hasNimbus: boolean;
+  hasTasteOfBlood: boolean;
+}
+
+export function computeRuneBonuses(runes: RuneConfig): RuneBonusTotals {
+  const out: RuneBonusTotals = {
+    ad: 0,
+    asPct: 0,
+    msPct: 0,
+    lifestealPct: 0,
+    bonusHp: 0,
+    abilityHaste: 0,
+    tenacityPct: 0,
+    slowResistPct: 0,
+    hasCelerity: false,
+    hasNimbus: false,
+    hasTasteOfBlood: false,
+  };
+
+  if (runes.legend === 'alacrity') out.asPct += 18;
+  else if (runes.legend === 'bloodline') {
+    out.lifestealPct += 6;
+    out.bonusHp += 85;
+  } else if (runes.legend === 'haste') {
+    out.abilityHaste += 15;
+  }
+
+  for (const sec of runes.secondary) {
+    if (sec === 'nimbus_cloak') out.hasNimbus = true;
+    else if (sec === 'celerity') {
+      out.hasCelerity = true;
+      out.msPct += 3;
+    } else if (sec === 'gathering_storm') {
+      out.ad += 28;
+    } else if (sec === 'taste_of_blood') {
+      out.hasTasteOfBlood = true;
+    }
+  }
+
+  const [s1, s2, s3] = runes.shards;
+  if (s1 === 'as') out.asPct += 10;
+  else if (s1 === 'ad') out.ad += 9;
+  else if (s1 === 'ah') out.abilityHaste += 8;
+
+  if (s2 === 'ms') out.msPct += 2.5;
+  else if (s2 === 'ad') out.ad += 9;
+  else if (s2 === 'hp_flat') out.bonusHp += 65;
+
+  if (s3 === 'hp_scale') out.bonusHp += 100;
+  else if (s3 === 'tenacity') {
+    out.tenacityPct += 10;
+    out.slowResistPct += 10;
+  } else if (s3 === 'hp_flat') {
+    out.bonusHp += 65;
+  }
+
+  return out;
+}
+
+export function computeItemBonuses(
+  itemIds: ItemId[],
+  bootsId: BootsId | null = null
+): ItemBonusTotals {
   const totals: ItemBonusTotals = {
     ad: 0,
     asPct: 0,
@@ -60,13 +143,28 @@ export function computeItemBonuses(itemIds: ItemId[]): ItemBonusTotals {
     lifestealPct: 0,
     onHitMagic: 0,
     armorPenPct: 0,
+    tenacityPct: 0,
+    slowResistPct: 0,
+    magicReducePct: 0,
     hasGuinsoo: false,
+    hasNavori: false,
     hasKraken: false,
     hasBotrk: false,
     hasRunaan: false,
     hasRfc: false,
     hasIe: false,
   };
+  if (bootsId) {
+    const boot = BOOTS_CATALOG[bootsId];
+    if (boot) {
+      totals.asPct += boot.asPct;
+      totals.msFlat += boot.msFlat;
+      totals.lifestealPct += boot.lifestealPct;
+      totals.tenacityPct += boot.tenacityPct;
+      totals.slowResistPct += boot.slowResistPct;
+      totals.magicReducePct += boot.magicReducePct;
+    }
+  }
   for (const id of itemIds) {
     const spec = ITEM_CATALOG[id];
     if (!spec) continue;
@@ -79,6 +177,7 @@ export function computeItemBonuses(itemIds: ItemId[]): ItemBonusTotals {
     totals.onHitMagic += spec.onHitMagic;
     totals.armorPenPct = Math.max(totals.armorPenPct, spec.armorPenPct);
     if (id === 'guinsoo') totals.hasGuinsoo = true;
+    if (id === 'navori') totals.hasNavori = true;
     if (id === 'kraken') totals.hasKraken = true;
     if (id === 'botrk') totals.hasBotrk = true;
     if (id === 'runaan') totals.hasRunaan = true;
@@ -117,20 +216,27 @@ export class CombatEngine {
     ad: number;
     critPct: number;
     lifestealPct: number;
+    abilityHaste: number;
+    tenacityPct: number;
+    slowResistPct: number;
     bonus: ItemBonusTotals;
+    rune: RuneBonusTotals;
   } {
     const p = this.ctx.player;
     const s = this.ctx.settings;
     const spec = CHAMPION_SPECS[p.championId];
-    const bonus = computeItemBonuses(s.equippedItems);
+    const bonus = computeItemBonuses(s.equippedItems, s.equippedBoots);
+    const rune = computeRuneBonuses(s.runes);
 
-    const itemAsAdd = (bonus.asPct / 100) * 0.65;
+    const itemAsAdd = ((bonus.asPct + rune.asPct) / 100) * 0.65;
     let as = s.attackSpeed + itemAsAdd;
 
+    const hobBonus = s.runes.keystone === 'hail_of_blades' && p.hobStacks > 0 ? 1.1 : 0;
     const stackMult =
       1 +
       (bonus.hasGuinsoo ? p.guinsooStacks * 0.08 : 0) +
-      (s.lethalTempoEnabled ? p.lethalTempoStacks * 0.06 : 0);
+      (s.runes.keystone === 'lethal_tempo' ? p.lethalTempoStacks * 0.06 : 0) +
+      hobBonus;
     as *= stackMult;
 
     if (p.championId === 'jinx') {
@@ -140,20 +246,27 @@ export class CombatEngine {
       if (p.jinxExcitedTimer > 0) {
         as *= 1.35;
       }
-      as = Math.min(6.5, as);
+      as = Math.min(7.0, as);
     } else if (p.championId === 'kogmaw') {
       if (p.kogWActiveTimer > 0) {
         as *= 1.55;
       }
-      as = Math.min(7.0, as);
+      as = Math.min(7.5, as);
     } else {
-      as = Math.min(6.5, as);
+      as = Math.min(7.0, as);
     }
 
-    let ms = (s.moveSpeed + bonus.msFlat) * (1 + bonus.msPct / 100);
-    if (p.jinxExcitedTimer > 0) ms *= 1.7;
-    if (p.ghostTimer > 0) ms *= 1.4;
-    if (p.slowTimer > 0) ms *= 1 - p.slowFactor;
+    const celerityBoost = rune.hasCelerity ? 1.07 : 1.0;
+    let ms = (s.moveSpeed + bonus.msFlat) * (1 + (bonus.msPct + rune.msPct) / 100);
+    if (p.jinxExcitedTimer > 0) ms *= 1 + 0.7 * celerityBoost;
+    if (p.ghostTimer > 0) ms *= 1 + 0.4 * celerityBoost;
+    if (p.fleetMsTimer > 0) ms *= 1 + 0.2 * celerityBoost;
+    if (p.nimbusTimer > 0) ms *= 1 + 0.25 * celerityBoost;
+
+    const slowResistPct = Math.min(60, bonus.slowResistPct + rune.slowResistPct);
+    if (p.slowTimer > 0) {
+      ms *= 1 - p.slowFactor * (1 - slowResistPct / 100);
+    }
     const msWorld = ms * LOL_SCALE;
 
     let rangeLol = spec.baseRange + s.rangeBonus;
@@ -167,10 +280,14 @@ export class CombatEngine {
       ms: msWorld,
       rangeWorld: rangeLol * LOL_SCALE,
       rangeLol,
-      ad: spec.ad + bonus.ad,
+      ad: spec.ad + bonus.ad + rune.ad,
       critPct: bonus.critPct,
-      lifestealPct: bonus.lifestealPct,
+      lifestealPct: bonus.lifestealPct + rune.lifestealPct,
+      abilityHaste: rune.abilityHaste,
+      tenacityPct: Math.min(60, bonus.tenacityPct + rune.tenacityPct),
+      slowResistPct,
       bonus,
+      rune,
     };
   }
 
@@ -362,22 +479,26 @@ export class CombatEngine {
     const p = this.ctx.player;
     if (!p.alive) return;
     const spec = CHAMPION_SPECS[p.championId];
+    const { rune, abilityHaste } = this.getEffectiveStats();
+    const scaleCd = (base: number) => base / (1 + abilityHaste / 100);
 
     // Summoner D: Ghost
     if (slot === 'D') {
       if (p.dCooldown > 0) return;
       p.dCooldown = SUMMONER_SPELLS.D.cooldown;
       p.ghostTimer = 8.0;
+      if (rune.hasNimbus) p.nimbusTimer = 2.5;
       this.ctx.audio.playSkill('ghost');
       this.ctx.vfx.spawnBurst(p.x, 0.7, p.z, 0x3b9eff, 10, 3.8);
       this.ctx.addFloatingText(p.x, 2.2, p.z, '유체화!', '#4da6ff', 1.05);
       return;
     }
 
-    // Summoner F: Flash (can flash even while rooted in LoL? Actually Flash can't be cast while rooted, but here keep it responsive unless stunned!)
+    // Summoner F: Flash
     if (slot === 'F') {
       if (p.fCooldown > 0 || p.stunTimer > 0) return;
       p.fCooldown = SUMMONER_SPELLS.F.cooldown;
+      if (rune.hasNimbus) p.nimbusTimer = 2.5;
       const dx = cursorX - p.x;
       const dz = cursorZ - p.z;
       const dist = Math.hypot(dx, dz);
@@ -408,11 +529,11 @@ export class CombatEngine {
 
     // Champion Q/W/E
     if (p.championId === 'jinx') {
-      this.castJinxSkill(slot, cursorX, cursorZ, spec);
+      this.castJinxSkill(slot, cursorX, cursorZ, spec, scaleCd);
     } else if (p.championId === 'kogmaw') {
-      this.castKogSkill(slot, cursorX, cursorZ, spec);
+      this.castKogSkill(slot, cursorX, cursorZ, spec, scaleCd);
     } else {
-      this.castVayneSkill(slot, cursorX, cursorZ, spec);
+      this.castVayneSkill(slot, cursorX, cursorZ, spec, scaleCd);
     }
   }
 
@@ -420,7 +541,8 @@ export class CombatEngine {
     slot: 'Q' | 'W' | 'E',
     cursorX: number,
     cursorZ: number,
-    spec: typeof CHAMPION_SPECS['jinx']
+    spec: typeof CHAMPION_SPECS['jinx'],
+    scaleCd: (base: number) => number
   ): void {
     const p = this.ctx.player;
     if (slot === 'Q') {
@@ -441,7 +563,7 @@ export class CombatEngine {
     if (slot === 'W') {
       if (p.wCooldown > 0 || p.mp < spec.skills.W.manaCost) return;
       p.mp -= spec.skills.W.manaCost;
-      p.wCooldown = spec.skills.W.cooldown;
+      p.wCooldown = scaleCd(spec.skills.W.cooldown);
       const dx = cursorX - p.x;
       const dz = cursorZ - p.z;
       const dist = Math.max(0.01, Math.hypot(dx, dz));
@@ -471,7 +593,7 @@ export class CombatEngine {
     if (slot === 'E') {
       if (p.eCooldown > 0 || p.mp < spec.skills.E.manaCost) return;
       p.mp -= spec.skills.E.manaCost;
-      p.eCooldown = spec.skills.E.cooldown;
+      p.eCooldown = scaleCd(spec.skills.E.cooldown);
       const dx = cursorX - p.x;
       const dz = cursorZ - p.z;
       const dist = Math.hypot(dx, dz);
@@ -491,13 +613,14 @@ export class CombatEngine {
     slot: 'Q' | 'W' | 'E',
     cursorX: number,
     cursorZ: number,
-    spec: typeof CHAMPION_SPECS['kogmaw']
+    spec: typeof CHAMPION_SPECS['kogmaw'],
+    scaleCd: (base: number) => number
   ): void {
     const p = this.ctx.player;
     if (slot === 'W') {
       if (p.wCooldown > 0 || p.mp < spec.skills.W.manaCost) return;
       p.mp -= spec.skills.W.manaCost;
-      p.wCooldown = spec.skills.W.cooldown;
+      p.wCooldown = scaleCd(spec.skills.W.cooldown);
       p.kogWActiveTimer = 8.0;
       this.ctx.audio.playSkill('ghost');
       this.ctx.vfx.spawnBurst(p.x, 0.8, p.z, 0xb76cff, 12, 4.0);
@@ -507,7 +630,7 @@ export class CombatEngine {
     if (slot === 'Q') {
       if (p.qCooldown > 0 || p.mp < spec.skills.Q.manaCost) return;
       p.mp -= spec.skills.Q.manaCost;
-      p.qCooldown = spec.skills.Q.cooldown;
+      p.qCooldown = scaleCd(spec.skills.Q.cooldown);
       const dx = cursorX - p.x;
       const dz = cursorZ - p.z;
       const dist = Math.max(0.01, Math.hypot(dx, dz));
@@ -537,7 +660,7 @@ export class CombatEngine {
     if (slot === 'E') {
       if (p.eCooldown > 0 || p.mp < spec.skills.E.manaCost) return;
       p.mp -= spec.skills.E.manaCost;
-      p.eCooldown = spec.skills.E.cooldown;
+      p.eCooldown = scaleCd(spec.skills.E.cooldown);
       const dx = cursorX - p.x;
       const dz = cursorZ - p.z;
       const dist = Math.max(0.01, Math.hypot(dx, dz));
@@ -553,13 +676,14 @@ export class CombatEngine {
     slot: 'Q' | 'W' | 'E',
     cursorX: number,
     cursorZ: number,
-    spec: typeof CHAMPION_SPECS['vayne']
+    spec: typeof CHAMPION_SPECS['vayne'],
+    scaleCd: (base: number) => number
   ): void {
     const p = this.ctx.player;
     if (slot === 'Q') {
       if (p.qCooldown > 0 || p.mp < spec.skills.Q.manaCost || p.rootedTimer > 0) return;
       p.mp -= spec.skills.Q.manaCost;
-      p.qCooldown = spec.skills.Q.cooldown;
+      p.qCooldown = scaleCd(spec.skills.Q.cooldown);
 
       if (p.attackPhase === 'WINDUP') {
         p.attackPhase = 'READY';
@@ -609,7 +733,7 @@ export class CombatEngine {
       }
       if (!target) return;
       p.mp -= spec.skills.E.manaCost;
-      p.eCooldown = spec.skills.E.cooldown;
+      p.eCooldown = scaleCd(spec.skills.E.cooldown);
       this.ctx.audio.playSkill('cast');
       this.ctx.vfx.spawnProjectile({
         x: p.x,
@@ -656,12 +780,28 @@ export class CombatEngine {
     p.kogWActiveTimer = Math.max(0, p.kogWActiveTimer - dt);
     p.vayneQEnhancedTimer = Math.max(0, p.vayneQEnhancedTimer - dt);
     p.ghostTimer = Math.max(0, p.ghostTimer - dt);
+    p.fleetMsTimer = Math.max(0, p.fleetMsTimer - dt);
+    p.nimbusTimer = Math.max(0, p.nimbusTimer - dt);
+    p.tasteOfBloodCooldown = Math.max(0, p.tasteOfBloodCooldown - dt);
     p.slowTimer = Math.max(0, p.slowTimer - dt);
     p.rootedTimer = Math.max(0, p.rootedTimer - dt);
     p.stunTimer = Math.max(0, p.stunTimer - dt);
     p.hitFlashTimer = Math.max(0, p.hitFlashTimer - dt);
     p.attackRecoil = Math.max(0, p.attackRecoil - dt * 6);
     p.mp = Math.min(p.maxMp, p.mp + dt * 12);
+
+    if (p.hobCooldown > 0) {
+      p.hobCooldown = Math.max(0, p.hobCooldown - dt);
+    }
+    if (this.ctx.settings.runes.keystone === 'hail_of_blades' && p.hobCooldown <= 0 && p.hobStacks === 0) {
+      p.hobStacks = 3;
+    }
+
+    for (const u of this.ctx.getAllUnits()) {
+      if (u.ptaExposedTimer > 0) {
+        u.ptaExposedTimer = Math.max(0, u.ptaExposedTimer - dt);
+      }
+    }
 
     if (p.jinxMinigunDecayTimer > 0) {
       p.jinxMinigunDecayTimer -= dt;
@@ -814,8 +954,13 @@ export class CombatEngine {
     }
 
     const moved = Math.hypot(p.x - prevX, p.z - prevZ);
-    if (moved > 0 && stats.bonus.hasRfc) {
-      p.rfcCharge = Math.min(100, p.rfcCharge + moved * 14);
+    if (moved > 0) {
+      if (stats.bonus.hasRfc) {
+        p.rfcCharge = Math.min(100, p.rfcCharge + moved * 14);
+      }
+      if (this.ctx.settings.runes.keystone === 'fleet') {
+        p.fleetCharge = Math.min(100, p.fleetCharge + moved * 15);
+      }
     }
 
     this.updateProjectiles(dt, nowMs);
@@ -906,6 +1051,17 @@ export class CombatEngine {
       }
     }
 
+    if (this.ctx.settings.runes.keystone === 'fleet') {
+      p.fleetCharge = Math.min(100, p.fleetCharge + 15);
+    }
+
+    if (this.ctx.settings.runes.keystone === 'hail_of_blades' && p.hobStacks > 0) {
+      p.hobStacks -= 1;
+      if (p.hobStacks === 0) {
+        p.hobCooldown = 8.0;
+      }
+    }
+
     this.ctx.audio.playAttack(p.championId, isRocket || color === 0x3be8b0 || p.kogWActiveTimer > 0);
     this.ctx.vfx.spawnProjectile({
       x: p.x,
@@ -979,7 +1135,10 @@ export class CombatEngine {
       return;
     }
 
-    const mult = !trueDamage && target.shredTimer > 0 ? 1.25 : 1.0;
+    let mult = !trueDamage && target.shredTimer > 0 ? 1.25 : 1.0;
+    if (target.ptaExposedTimer > 0) {
+      mult *= 1.08;
+    }
     const dmg = Math.round(rawDamage * mult);
 
     target.hp -= dmg;
@@ -1072,8 +1231,10 @@ export class CombatEngine {
               break;
             } else if (pr.kind === 'mage_snare') {
               if (u.kind === 'player') {
-                this.applyDamage(u, pr.damage, false, nowMs, false);
-                u.rootedTimer = 1.0;
+                const eff = this.getEffectiveStats();
+                const reducedDmg = pr.damage * (1 - eff.bonus.magicReducePct / 100);
+                this.applyDamage(u, reducedDmg, false, nowMs, false);
+                u.rootedTimer = 1.0 * (1 - eff.tenacityPct / 100);
                 this.ctx.vfx.spawnBurst(u.x, 0.9, u.z, 0xd85eff, 10, 4.2);
                 this.ctx.addFloatingText(u.x, 2.2, u.z, '속박!', '#e066ff', 1.1);
                 hitResolved = true;
@@ -1081,8 +1242,9 @@ export class CombatEngine {
               }
             } else if (pr.kind === 'adc_pierce') {
               if (u.kind === 'player') {
+                const eff = this.getEffectiveStats();
                 this.applyDamage(u, pr.damage, false, nowMs, false);
-                u.slowTimer = 1.0;
+                u.slowTimer = 1.0 * (1 - eff.tenacityPct / 100);
                 u.slowFactor = 0.25;
                 this.ctx.vfx.spawnBurst(u.x, 0.9, u.z, 0xff7b47, 10, 4.2);
                 hitResolved = true;
@@ -1126,12 +1288,21 @@ export class CombatEngine {
     }
 
     // Player auto-attack hit
-    const { bonus } = this.getEffectiveStats();
+    const effStats = this.getEffectiveStats();
+    const { bonus, rune } = effStats;
+    const keystone = this.ctx.settings.runes.keystone;
+    const combatRune = this.ctx.settings.runes.combat;
     const isPrimary = pr.kind !== 'runaan_bolt';
     let physDmg = pr.damage;
     let onHitTimes = 1;
 
     if (isPrimary) {
+      if (bonus.hasNavori) {
+        p.qCooldown *= 0.85;
+        p.wCooldown *= 0.85;
+        p.eCooldown *= 0.85;
+      }
+
       if (bonus.hasGuinsoo) {
         p.guinsooStacks = Math.min(4, p.guinsooStacks + 1);
         p.guinsooDecayTimer = 3.5;
@@ -1143,9 +1314,23 @@ export class CombatEngine {
         }
       }
 
-      if (this.ctx.settings.lethalTempoEnabled) {
+      if (keystone === 'lethal_tempo') {
         p.lethalTempoStacks = Math.min(6, p.lethalTempoStacks + 1);
         p.lethalTempoDecayTimer = 4.5;
+      }
+
+      if (keystone === 'fleet' && p.fleetCharge >= 100) {
+        p.fleetCharge = 0;
+        p.fleetMsTimer = 1.0;
+        p.hp = Math.min(p.maxHp, p.hp + 90);
+        this.ctx.vfx.spawnBurst(p.x, 0.8, p.z, 0x2ecc71, 10, 4.0);
+        this.ctx.addFloatingText(p.x, 2.2, p.z, '기민한 발놀림 +90!', '#2ecc71', 1.0);
+      }
+
+      if (rune.hasTasteOfBlood && p.tasteOfBloodCooldown <= 0 && target.kind === 'enemy_champ') {
+        p.tasteOfBloodCooldown = 10.0;
+        p.hp = Math.min(p.maxHp, p.hp + 45);
+        this.ctx.addFloatingText(p.x, 2.0, p.z, '피의 맛 +45', '#ff6b81', 0.85);
       }
 
       if (bonus.hasKraken) {
@@ -1165,17 +1350,49 @@ export class CombatEngine {
       physDmg = Math.round(physDmg * (1 + bonus.armorPenPct / 100));
     }
 
+    // Combat rune damage amplification
+    const targetHpRatio = target.hp / Math.max(1, target.maxHp);
+    if (combatRune === 'coup_de_grace' && targetHpRatio <= 0.4) {
+      physDmg = Math.round(physDmg * 1.08);
+    } else if (combatRune === 'cut_down' && targetHpRatio >= 0.6) {
+      physDmg = Math.round(physDmg * 1.08);
+    } else if (combatRune === 'last_stand') {
+      const missingRatio = 1 - p.hp / Math.max(1, p.maxHp);
+      const bonusAmp = Math.min(0.11, missingRatio * 0.16);
+      if (bonusAmp > 0) physDmg = Math.round(physDmg * (1 + bonusAmp));
+    }
+
     let onHitTotal = 0;
     for (let hit = 0; hit < onHitTimes; hit++) {
       if (!target.alive && target.kind !== 'dummy') break;
       if (bonus.onHitMagic > 0) {
         onHitTotal += bonus.onHitMagic;
       }
+      if (keystone === 'lethal_tempo' && p.lethalTempoStacks >= 6) {
+        onHitTotal += 30;
+      }
       if (bonus.hasBotrk) {
         onHitTotal += Math.max(25, Math.round(target.hp * 0.06));
       }
       if (p.championId === 'kogmaw' && p.kogWActiveTimer > 0) {
         onHitTotal += Math.round(target.maxHp * 0.06);
+      }
+
+      // Press the Attack (PTA) 3-hit proc
+      if (keystone === 'pta' && isPrimary) {
+        if (p.ptaLastTargetId && p.ptaLastTargetId !== target.id) {
+          const prev = this.ctx.getAllUnits().find((u) => u.id === p.ptaLastTargetId);
+          if (prev) prev.ptaStacks = 0;
+        }
+        p.ptaLastTargetId = target.id;
+        target.ptaStacks += 1;
+        if (target.ptaStacks >= 3) {
+          target.ptaStacks = 0;
+          target.ptaExposedTimer = 6.0;
+          onHitTotal += 110;
+          this.ctx.vfx.spawnBurst(target.x, 1.05, target.z, 0xff9f43, 14, 5.2);
+          this.ctx.addFloatingText(target.x, 2.35, target.z, '집중 공격 +110!', '#ff9f43', 1.15);
+        }
       }
 
       // Vayne W Silver Bolts 3-hit proc (triggers twice on Guinsoo Phantom Hit!)
@@ -1201,8 +1418,8 @@ export class CombatEngine {
     const totalDmg = physDmg + onHitTotal;
     this.applyDamage(target, totalDmg, true, nowMs, true);
 
-    if (bonus.lifestealPct > 0 && p.alive) {
-      const heal = Math.max(1, Math.round(physDmg * (bonus.lifestealPct / 100)));
+    if (effStats.lifestealPct > 0 && p.alive) {
+      const heal = Math.max(1, Math.round(physDmg * (effStats.lifestealPct / 100)));
       p.hp = Math.min(p.maxHp, p.hp + heal);
     }
 
@@ -1242,7 +1459,8 @@ export class CombatEngine {
           z.triggered = true;
           this.ctx.vfx.spawnBurst(z.x, 0.5, z.z, 0xff3b5c, 16, 5.5);
           if (p.alive && Math.hypot(p.x - z.x, p.z - z.z) <= z.radius + p.radius * 0.4) {
-            this.applyDamage(p, 260, false, nowMs, false);
+            const eff = this.getEffectiveStats();
+            this.applyDamage(p, 260 * (1 - eff.bonus.magicReducePct / 100), false, nowMs, false);
           }
           this.ctx.vfx.removeZoneAt(i);
         }

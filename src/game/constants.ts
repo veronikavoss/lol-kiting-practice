@@ -1,4 +1,21 @@
-import { ChampionId, ChampionSpec, GameSettings, ItemId, ItemSpec, KeyBindings } from '../types/game';
+import {
+  BootsId,
+  BootsSpec,
+  ChampionId,
+  ChampionSpec,
+  CombatRuneId,
+  GameSettings,
+  ItemId,
+  ItemSpec,
+  KeyBindings,
+  KeystoneRuneId,
+  LegendRuneId,
+  RuneConfig,
+  SecondaryRuneId,
+  ShardRow1Id,
+  ShardRow2Id,
+  ShardRow3Id,
+} from '../types/game';
 
 /** 1 Three.js world unit = 100 LoL units */
 export const LOL_SCALE = 0.01;
@@ -185,10 +202,74 @@ export const DEFAULT_SETTINGS: GameSettings = {
   targetChampOnlyMode: 'toggle',
   volume: 0.45,
   muted: false,
+  equippedBoots: null,
   equippedItems: [],
   autoAttackEnabled: true,
-  lethalTempoEnabled: false,
+  runes: {
+    keystone: 'lethal_tempo',
+    legend: 'alacrity',
+    combat: 'coup_de_grace',
+    secondary: ['nimbus_cloak', 'gathering_storm'],
+    shards: ['as', 'ad', 'hp_scale'],
+  },
 };
+
+export const BOOTS_CATALOG: Record<BootsId, BootsSpec> = {
+  berserkers: {
+    id: 'berserkers',
+    name: '광전사의 군화',
+    shortName: '광전사',
+    color: '#f2c94c',
+    asPct: 35,
+    msFlat: 45,
+    lifestealPct: 0,
+    tenacityPct: 0,
+    slowResistPct: 0,
+    magicReducePct: 0,
+    desc: '이동 속도 +45, 공격 속도 +35%',
+  },
+  swiftness: {
+    id: 'swiftness',
+    name: '신속의 장화',
+    shortName: '신속신',
+    color: '#52e5ff',
+    asPct: 0,
+    msFlat: 60,
+    lifestealPct: 0,
+    tenacityPct: 0,
+    slowResistPct: 25,
+    magicReducePct: 0,
+    desc: '이동 속도 +60, 둔화 저항 +25%',
+  },
+  vamp_boots: {
+    id: 'vamp_boots',
+    name: '흡혈의 군화',
+    shortName: '흡혈신',
+    color: '#ff6b81',
+    asPct: 15,
+    msFlat: 45,
+    lifestealPct: 12,
+    tenacityPct: 0,
+    slowResistPct: 0,
+    magicReducePct: 0,
+    desc: '이동 속도 +45, 공격 속도 +15%, 생명력 흡수 +12%',
+  },
+  mercs: {
+    id: 'mercs',
+    name: '헤르메스의 발걸음',
+    shortName: '헤르메스',
+    color: '#9b7cff',
+    asPct: 0,
+    msFlat: 45,
+    lifestealPct: 0,
+    tenacityPct: 30,
+    slowResistPct: 0,
+    magicReducePct: 15,
+    desc: '이동 속도 +45, 강인함 +30%, 마법 피해 경감 +15%',
+  },
+};
+
+export const BOOTS_LIST: BootsSpec[] = Object.values(BOOTS_CATALOG);
 
 export const ITEM_CATALOG: Record<ItemId, ItemSpec> = {
   guinsoo: {
@@ -207,21 +288,21 @@ export const ITEM_CATALOG: Record<ItemId, ItemSpec> = {
     passiveTitle: '들끓는 일격 & 환영 타격',
     passiveDesc: '평타 적중 시 공속 +8% 중첩(최대 4스택, +32%), 4스택 상태에서 3타마다 적중 시 효과 2회 적용',
   },
-  berserkers: {
-    id: 'berserkers',
-    name: '광전사의 군화',
-    shortName: '광전사',
-    color: '#f2c94c',
+  navori: {
+    id: 'navori',
+    name: '나보리 명멸검',
+    shortName: '나보리',
+    color: '#4de1ff',
     ad: 0,
-    asPct: 35,
-    msFlat: 45,
-    msPct: 0,
-    critPct: 0,
+    asPct: 40,
+    msFlat: 0,
+    msPct: 4,
+    critPct: 25,
     lifestealPct: 0,
     onHitMagic: 0,
     armorPenPct: 0,
-    passiveTitle: '신속 기동',
-    passiveDesc: '이동 속도 +45 및 공격 속도 +35% 상승',
+    passiveTitle: '초월',
+    passiveDesc: '기본 공격 적중 시마다 일반 스킬(Q/W/E)의 남은 쿨타임 15% 감소',
   },
   kraken: {
     id: 'kraken',
@@ -355,14 +436,135 @@ export const ITEM_CATALOG: Record<ItemId, ItemSpec> = {
 
 export const ITEM_LIST: ItemSpec[] = Object.values(ITEM_CATALOG);
 
-export const ITEM_PRESETS: Array<{ name: string; items: ItemId[] }> = [
+export const ITEM_PRESETS: Array<{ name: string; boots: BootsId; items: ItemId[] }> = [
   {
     name: '구인수 온히트',
-    items: ['berserkers', 'guinsoo', 'botrk', 'runaan', 'wits_end', 'kraken'],
+    boots: 'berserkers',
+    items: ['guinsoo', 'botrk', 'runaan', 'wits_end', 'kraken', 'ldr'],
   },
   {
-    name: '치명타 극공속',
-    items: ['berserkers', 'kraken', 'phantom_dancer', 'ie', 'rfc', 'ldr'],
+    name: '나보리 치명타 극공속',
+    boots: 'berserkers',
+    items: ['navori', 'kraken', 'phantom_dancer', 'ie', 'rfc', 'ldr'],
+  },
+  {
+    name: '흡혈 생존 카이팅',
+    boots: 'vamp_boots',
+    items: ['botrk', 'guinsoo', 'navori', 'runaan', 'wits_end', 'ie'],
+  },
+];
+
+export const DEFAULT_RUNES: RuneConfig = DEFAULT_SETTINGS.runes;
+
+export const KEYSTONE_RUNES: Array<{
+  id: KeystoneRuneId;
+  name: string;
+  color: string;
+  desc: string;
+}> = [
+  {
+    id: 'lethal_tempo',
+    name: '치명적 속도',
+    color: '#f2c94c',
+    desc: '평타 적중 시 공속 +6% 중첩 (최대 6스택, +36%), 최대 중첩 시 적중 피해 +30',
+  },
+  {
+    id: 'pta',
+    name: '집중 공격',
+    color: '#ff9f43',
+    desc: '동일 대상 3타 시 추가 피해 +110 폭발 및 6초간 대상이 받는 피해 +8% 증가',
+  },
+  {
+    id: 'fleet',
+    name: '기민한 발놀림',
+    color: '#2ecc71',
+    desc: '이동·공격 충전 100% 도달 시 다음 평타가 HP +90 회복 및 1초간 이속 +20%',
+  },
+  {
+    id: 'hail_of_blades',
+    name: '칼날비',
+    color: '#ff4757',
+    desc: '전투 개시 후 첫 3회 평타 공격 속도 +110% 폭증 (재사용 대기시간 8초)',
+  },
+];
+
+export const LEGEND_RUNES: Array<{
+  id: LegendRuneId;
+  name: string;
+  desc: string;
+}> = [
+  { id: 'alacrity', name: '전설: 민첩함', desc: '공격 속도 +18%' },
+  { id: 'bloodline', name: '전설: 핏빛 길', desc: '생명력 흡수 +6%, 최대 체력 +85' },
+  { id: 'haste', name: '전설: 가속', desc: '스킬 가속 +15' },
+];
+
+export const COMBAT_RUNES: Array<{
+  id: CombatRuneId;
+  name: string;
+  desc: string;
+}> = [
+  { id: 'coup_de_grace', name: '최후의 일격', desc: '체력 40% 이하 적에게 피해 +8%' },
+  { id: 'cut_down', name: '체력차 극복', desc: '체력 60% 이상 적에게 피해 +8%' },
+  { id: 'last_stand', name: '최후의 저항', desc: '내 체력이 낮을수록 피해 최대 +11%' },
+];
+
+export const SECONDARY_RUNES: Array<{
+  id: SecondaryRuneId;
+  name: string;
+  desc: string;
+}> = [
+  { id: 'nimbus_cloak', name: '빛의 망토', desc: 'D/F 스펠 사용 시 2.5초간 이속 +25%' },
+  { id: 'celerity', name: '기민함', desc: '이동 속도 +3% 및 이속 버프 효과 증폭' },
+  { id: 'gathering_storm', name: '폭풍의 결집', desc: '공격력 +28' },
+  { id: 'taste_of_blood', name: '피의 맛', desc: '적 챔피언 적중 시 HP +45 회복 (쿨 10초)' },
+];
+
+export const SHARD_ROWS: {
+  row1: Array<{ id: ShardRow1Id; label: string }>;
+  row2: Array<{ id: ShardRow2Id; label: string }>;
+  row3: Array<{ id: ShardRow3Id; label: string }>;
+} = {
+  row1: [
+    { id: 'as', label: '공격 속도 +10%' },
+    { id: 'ad', label: '적응형 공격력 +9' },
+    { id: 'ah', label: '스킬 가속 +8' },
+  ],
+  row2: [
+    { id: 'ms', label: '이동 속도 +2.5%' },
+    { id: 'ad', label: '적응형 공격력 +9' },
+    { id: 'hp_flat', label: '체력 +65' },
+  ],
+  row3: [
+    { id: 'hp_scale', label: '성장 체력 +100' },
+    { id: 'tenacity', label: '강인함/둔화저항 +10%' },
+    { id: 'hp_flat', label: '체력 +65' },
+  ],
+};
+
+export const RUNE_PRESETS: Array<{ name: string; config: RuneConfig }> = [
+  {
+    name: '치명적 속도 정석',
+    config: DEFAULT_RUNES,
+  },
+  {
+    name: '칼날비 극속 폭딜',
+    config: {
+      keystone: 'hail_of_blades',
+      legend: 'alacrity',
+      combat: 'coup_de_grace',
+      secondary: ['taste_of_blood', 'gathering_storm'],
+      shards: ['as', 'ad', 'hp_scale'],
+    },
+  },
+  {
+    name: '기민한 발놀림 카이팅',
+    config: {
+      keystone: 'fleet',
+      legend: 'bloodline',
+      combat: 'cut_down',
+      secondary: ['nimbus_cloak', 'celerity'],
+      shards: ['as', 'ms', 'tenacity'],
+    },
   },
 ];
 

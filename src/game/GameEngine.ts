@@ -1,15 +1,17 @@
 import * as THREE from 'three';
 import {
+  BootsId,
   ChallengeRecord,
   ChampionId,
   GameSettings,
   HudSnapshot,
   ItemId,
   KeyBindings,
+  RuneConfig,
 } from '../types/game';
 import { AudioEngine } from './AudioEngine';
 import { CameraController } from './CameraController';
-import { CombatEngine } from './CombatEngine';
+import { CombatEngine, computeRuneBonuses } from './CombatEngine';
 import { CHAMPION_SPECS, LOL_SCALE, SUMMONER_SPELLS } from './constants';
 import { EnemyAIManager } from './EnemyAI';
 import { FloatingTextItem, PlayerEntity, SimUnit } from './entities';
@@ -169,6 +171,8 @@ export class GameEngine {
 
   private createPlayer(championId: ChampionId): PlayerEntity {
     const spec = CHAMPION_SPECS[championId];
+    const runeBonus = computeRuneBonuses(this.settings.runes);
+    const totalMaxHp = spec.maxHp + runeBonus.bonusHp;
     const mesh = createPlayerModel(championId);
     const startX = -4.2;
     const startZ = 4.2;
@@ -186,8 +190,8 @@ export class GameEngine {
       vz: 0,
       rotationY: Math.PI * 0.75,
       radius: 0.48,
-      hp: spec.maxHp,
-      maxHp: spec.maxHp,
+      hp: totalMaxHp,
+      maxHp: totalMaxHp,
       mp: spec.maxMp,
       maxMp: spec.maxMp,
       alive: true,
@@ -201,6 +205,8 @@ export class GameEngine {
       shredTimer: 0,
       silverStacks: 0,
       silverStackTimer: 0,
+      ptaStacks: 0,
+      ptaExposedTimer: 0,
       targetX: startX,
       targetZ: startZ,
       hasMoveOrder: false,
@@ -240,6 +246,13 @@ export class GameEngine {
       lethalTempoDecayTimer: 0,
       krakenHitCounter: 0,
       rfcCharge: 0,
+      fleetCharge: 0,
+      fleetMsTimer: 0,
+      hobStacks: this.settings.runes.keystone === 'hail_of_blades' ? 3 : 0,
+      hobCooldown: 0,
+      nimbusTimer: 0,
+      tasteOfBloodCooldown: 0,
+      ptaLastTargetId: null,
     };
   }
 
@@ -350,6 +363,35 @@ export class GameEngine {
     this.player.guinsooStacks = 0;
     this.player.guinsooHitCounter = 0;
     this.player.krakenHitCounter = 0;
+    this.emitHudSnapshot();
+  }
+
+  public setBoots(bootsId: BootsId | null): void {
+    this.settings.equippedBoots = bootsId;
+    this.emitHudSnapshot();
+  }
+
+  public applyBuildPreset(boots: BootsId | null, items: ItemId[]): void {
+    this.settings.equippedBoots = boots;
+    this.settings.equippedItems = items.slice(0, 6);
+    this.player.guinsooStacks = 0;
+    this.player.guinsooHitCounter = 0;
+    this.player.krakenHitCounter = 0;
+    this.emitHudSnapshot();
+  }
+
+  public updateRunes(runes: RuneConfig): void {
+    this.settings.runes = runes;
+    const spec = CHAMPION_SPECS[this.player.championId];
+    const runeBonus = computeRuneBonuses(runes);
+    const nextMaxHp = spec.maxHp + runeBonus.bonusHp;
+    const diff = nextMaxHp - this.player.maxHp;
+    this.player.maxHp = nextMaxHp;
+    this.player.hp = Math.max(1, Math.min(nextMaxHp, this.player.hp + Math.max(0, diff)));
+    this.player.lethalTempoStacks = 0;
+    this.player.fleetCharge = 0;
+    this.player.hobCooldown = 0;
+    this.player.hobStacks = runes.keystone === 'hail_of_blades' ? 3 : 0;
     this.emitHudSnapshot();
   }
 
@@ -850,10 +892,19 @@ export class GameEngine {
       effectiveRange: Math.round(eff.rangeLol),
       critPct: eff.critPct,
       lifestealPct: eff.lifestealPct,
+      abilityHaste: eff.abilityHaste,
+      tenacityPct: eff.tenacityPct,
       guinsooStacks: p.guinsooStacks,
       lethalTempoStacks: p.lethalTempoStacks,
       krakenStacks: p.krakenHitCounter,
       rfcCharge: Math.round(p.rfcCharge),
+      keystoneId: this.settings.runes.keystone,
+      fleetCharge: Math.round(p.fleetCharge),
+      fleetMsTimer: p.fleetMsTimer,
+      hobRemaining: p.hobStacks,
+      hobCooldown: p.hobCooldown,
+      nimbusTimer: p.nimbusTimer,
+      equippedBoots: this.settings.equippedBoots,
       equippedItems: [...this.settings.equippedItems],
       attackPhase: p.attackPhase,
       windupProgress:

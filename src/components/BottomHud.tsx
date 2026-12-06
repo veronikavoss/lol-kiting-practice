@@ -1,15 +1,23 @@
 import React from 'react';
 import {
   Crosshair,
+  Footprints,
   Keyboard,
   Lock,
   Maximize2,
   ShoppingBag,
+  Sparkles,
   Unlock,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import { CHAMPION_SPECS, formatKeyCodeLabel, ITEM_CATALOG, SUMMONER_SPELLS } from '../game/constants';
+import {
+  BOOTS_CATALOG,
+  CHAMPION_SPECS,
+  formatKeyCodeLabel,
+  ITEM_CATALOG,
+  SUMMONER_SPELLS,
+} from '../game/constants';
 import { HudSnapshot, KeyBindings } from '../types/game';
 
 interface BottomHudProps {
@@ -21,7 +29,9 @@ interface BottomHudProps {
   onToggleTargetChampOnly: () => void;
   onOpenKeybinds: () => void;
   onOpenShop: () => void;
+  onOpenRunes: () => void;
   onRemoveItemAt: (index: number) => void;
+  onClearBoots: () => void;
   onToggleFullscreen: () => void;
 }
 
@@ -34,7 +44,9 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   onToggleTargetChampOnly,
   onOpenKeybinds,
   onOpenShop,
+  onOpenRunes,
   onRemoveItemAt,
+  onClearBoots,
   onToggleFullscreen,
 }) => {
   const spec = CHAMPION_SPECS[hud.championId];
@@ -184,31 +196,31 @@ export const BottomHud: React.FC<BottomHudProps> = ({
           <span style={{ fontSize: 9, color: '#c8aa6e', fontWeight: 700 }}>LV 18</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 10px', fontSize: 11 }}>
-          <div>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: '3px 10px', fontSize: 11, whiteSpace: 'nowrap' }}>
+          <div style={{ whiteSpace: 'nowrap' }}>
             <span style={{ color: '#8e9bae' }}>공격력 </span>
             <strong style={{ color: '#f0e6d2' }}>{hud.ad}</strong>
           </div>
-          <div>
+          <div style={{ whiteSpace: 'nowrap' }}>
             <span style={{ color: '#8e9bae' }}>공속 </span>
             <strong style={{ color: '#0ac8b9' }}>{hud.effectiveAS.toFixed(2)}</strong>
           </div>
-          <div>
+          <div style={{ whiteSpace: 'nowrap' }}>
             <span style={{ color: '#8e9bae' }}>이속 </span>
             <strong style={{ color: '#2ecc71' }}>{hud.effectiveMS}</strong>
           </div>
-          <div>
+          <div style={{ whiteSpace: 'nowrap' }}>
             <span style={{ color: '#8e9bae' }}>사거리 </span>
             <strong style={{ color: '#f2c94c' }}>{hud.effectiveRange}</strong>
           </div>
           {hud.critPct > 0 && (
-            <div>
+            <div style={{ whiteSpace: 'nowrap' }}>
               <span style={{ color: '#8e9bae' }}>치명타 </span>
               <strong style={{ color: '#ffd166' }}>{hud.critPct}%</strong>
             </div>
           )}
           {hud.lifestealPct > 0 && (
-            <div>
+            <div style={{ whiteSpace: 'nowrap' }}>
               <span style={{ color: '#8e9bae' }}>흡혈 </span>
               <strong style={{ color: '#ff6b81' }}>{hud.lifestealPct}%</strong>
             </div>
@@ -220,7 +232,10 @@ export const BottomHud: React.FC<BottomHudProps> = ({
       {(hud.guinsooStacks > 0 ||
         hud.lethalTempoStacks > 0 ||
         hud.equippedItems.includes('guinsoo') ||
-        hud.equippedItems.includes('rfc')) && (
+        hud.equippedItems.includes('rfc') ||
+        hud.keystoneId === 'fleet' ||
+        hud.keystoneId === 'hail_of_blades' ||
+        hud.nimbusTimer > 0) && (
         <div
           style={{
             position: 'absolute',
@@ -246,7 +261,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               구인수 {hud.guinsooStacks}/4 (+{hud.guinsooStacks * 8}% AS)
             </div>
           )}
-          {hud.lethalTempoStacks > 0 && (
+          {hud.keystoneId === 'lethal_tempo' && hud.lethalTempoStacks > 0 && (
             <div
               style={{
                 padding: '2px 8px',
@@ -259,6 +274,36 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               }}
             >
               치속 {hud.lethalTempoStacks}/6
+            </div>
+          )}
+          {hud.keystoneId === 'hail_of_blades' && (
+            <div
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(12, 18, 28, 0.92)',
+                border: `1px solid ${hud.hobRemaining > 0 ? '#ff4757' : 'rgba(255,71,87,0.35)'}`,
+                color: hud.hobRemaining > 0 ? '#ff6b7a' : '#8e9bae',
+              }}
+            >
+              {hud.hobRemaining > 0 ? `칼날비 ${hud.hobRemaining}/3` : `칼날비 쿨 ${hud.hobCooldown.toFixed(1)}s`}
+            </div>
+          )}
+          {hud.keystoneId === 'fleet' && (
+            <div
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(12, 18, 28, 0.92)',
+                border: `1px solid ${hud.fleetCharge >= 100 ? '#2ecc71' : 'rgba(46,204,113,0.4)'}`,
+                color: '#2ecc71',
+              }}
+            >
+              기발 {hud.fleetCharge}%
             </div>
           )}
           {hud.equippedItems.includes('rfc') && (
@@ -274,6 +319,21 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               }}
             >
               연사포 {hud.rfcCharge}%
+            </div>
+          )}
+          {hud.nimbusTimer > 0 && (
+            <div
+              style={{
+                padding: '2px 8px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(12, 18, 28, 0.92)',
+                border: '1px solid #4de1ff',
+                color: '#4de1ff',
+              }}
+            >
+              빛의 망토 {hud.nimbusTimer.toFixed(1)}s
             </div>
           )}
         </div>
@@ -452,52 +512,109 @@ export const BottomHud: React.FC<BottomHudProps> = ({
       {/* Divider */}
       <div style={{ width: 1, height: 64, background: 'rgba(200, 170, 110, 0.25)' }} />
 
-      {/* 6-Slot Item Inventory + Shop Button */}
+      {/* 6-Slot Regular Items + Dedicated Boots Slot + Shop/Rune Buttons */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 30px)', gap: 4 }}>
-          {Array.from({ length: 6 }).map((_, idx) => {
-            const id = hud.equippedItems[idx];
-            const item = id ? ITEM_CATALOG[id] : null;
+        <div style={{ display: 'flex', alignItems: 'center', gap: 5 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 28px)', gap: 3 }}>
+            {Array.from({ length: 6 }).map((_, idx) => {
+              const id = hud.equippedItems[idx];
+              const item = id ? ITEM_CATALOG[id] : null;
+              return (
+                <button
+                  key={idx}
+                  onClick={() => item && onRemoveItemAt(idx)}
+                  title={item ? `${item.name}\n클릭 시 해제` : '빈 아이템 슬롯'}
+                  className="hex-btn"
+                  style={{
+                    width: 28,
+                    height: 28,
+                    borderRadius: 4,
+                    padding: 0,
+                    fontSize: 9,
+                    fontWeight: 800,
+                    color: item ? item.color : '#465366',
+                    borderColor: item ? item.color : 'rgba(200, 170, 110, 0.25)',
+                    cursor: item ? 'pointer' : 'default',
+                  }}
+                >
+                  {item ? item.shortName.slice(0, 3) : ''}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Dedicated Boots Slot */}
+          {(() => {
+            const boot = hud.equippedBoots ? BOOTS_CATALOG[hud.equippedBoots] : null;
             return (
               <button
-                key={idx}
-                onClick={() => item && onRemoveItemAt(idx)}
-                title={item ? `${item.name}\n클릭 시 해제` : '빈 아이템 슬롯'}
+                onClick={() => boot && onClearBoots()}
+                title={boot ? `${boot.name} (${boot.desc})\n클릭 시 해제` : '전용 신발 슬롯'}
                 className="hex-btn"
                 style={{
-                  width: 30,
-                  height: 30,
-                  borderRadius: 4,
-                  padding: 0,
+                  width: 34,
+                  height: 59,
+                  borderRadius: 5,
+                  padding: 2,
+                  display: 'flex',
+                  flexDirection: 'column',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  gap: 2,
                   fontSize: 9,
                   fontWeight: 800,
-                  color: item ? item.color : '#465366',
-                  borderColor: item ? item.color : 'rgba(200, 170, 110, 0.25)',
-                  cursor: item ? 'pointer' : 'default',
+                  color: boot ? boot.color : '#6d7a8c',
+                  borderColor: boot ? boot.color : 'rgba(242, 201, 76, 0.35)',
+                  cursor: boot ? 'pointer' : 'default',
                 }}
               >
-                {item ? item.shortName.slice(0, 3) : ''}
+                <Footprints size={12} />
+                <span>{boot ? boot.shortName.slice(0, 3) : '신발'}</span>
               </button>
             );
-          })}
+          })()}
         </div>
-        <button
-          onClick={onOpenShop}
-          className="hex-btn hex-btn-gold-active"
-          style={{
-            padding: '3px 6px',
-            borderRadius: 4,
-            fontSize: 10,
-            fontWeight: 800,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 4,
-          }}
-        >
-          <ShoppingBag size={11} />
-          아이템 상점
-        </button>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
+          <button
+            onClick={onOpenShop}
+            className="hex-btn hex-btn-gold-active"
+            style={{
+              padding: '3px 6px',
+              borderRadius: 4,
+              fontSize: 10,
+              fontWeight: 800,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              whiteSpace: 'nowrap',
+            }}
+          >
+            <ShoppingBag size={11} />
+            상점
+          </button>
+          <button
+            onClick={onOpenRunes}
+            className="hex-btn"
+            style={{
+              padding: '3px 6px',
+              borderRadius: 4,
+              fontSize: 10,
+              fontWeight: 800,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 3,
+              whiteSpace: 'nowrap',
+              borderColor: 'rgba(242, 201, 76, 0.55)',
+              color: '#f2c94c',
+            }}
+          >
+            <Sparkles size={11} />
+            룬
+          </button>
+        </div>
       </div>
 
       {/* Divider */}

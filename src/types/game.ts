@@ -10,9 +10,25 @@ export type TargetChampOnlyMode = 'toggle' | 'hold';
 
 export type CancelRating = 'PERFECT' | 'GOOD' | 'LATE';
 
+export type BootsId = 'berserkers' | 'swiftness' | 'vamp_boots' | 'mercs';
+
+export interface BootsSpec {
+  id: BootsId;
+  name: string;
+  shortName: string;
+  color: string;
+  asPct: number;
+  msFlat: number;
+  lifestealPct: number;
+  tenacityPct: number;
+  slowResistPct: number;
+  magicReducePct: number;
+  desc: string;
+}
+
 export type ItemId =
   | 'guinsoo'
-  | 'berserkers'
+  | 'navori'
   | 'kraken'
   | 'botrk'
   | 'runaan'
@@ -21,6 +37,22 @@ export type ItemId =
   | 'wits_end'
   | 'ie'
   | 'ldr';
+
+export type KeystoneRuneId = 'lethal_tempo' | 'pta' | 'fleet' | 'hail_of_blades';
+export type LegendRuneId = 'alacrity' | 'bloodline' | 'haste';
+export type CombatRuneId = 'coup_de_grace' | 'cut_down' | 'last_stand';
+export type SecondaryRuneId = 'nimbus_cloak' | 'celerity' | 'gathering_storm' | 'taste_of_blood';
+export type ShardRow1Id = 'as' | 'ad' | 'ah';
+export type ShardRow2Id = 'ms' | 'ad' | 'hp_flat';
+export type ShardRow3Id = 'hp_scale' | 'tenacity' | 'hp_flat';
+
+export interface RuneConfig {
+  keystone: KeystoneRuneId;
+  legend: LegendRuneId;
+  combat: CombatRuneId;
+  secondary: SecondaryRuneId[];
+  shards: [ShardRow1Id, ShardRow2Id, ShardRow3Id];
+}
 
 export interface ItemSpec {
   id: ItemId;
@@ -72,9 +104,10 @@ export interface GameSettings {
   targetChampOnlyMode: TargetChampOnlyMode;
   volume: number;
   muted: boolean;
+  equippedBoots: BootsId | null;
   equippedItems: ItemId[];
   autoAttackEnabled: boolean;
-  lethalTempoEnabled: boolean;
+  runes: RuneConfig;
 }
 
 export interface SkillSlotSpec {
@@ -153,10 +186,19 @@ export interface HudSnapshot {
   effectiveRange: number;
   critPct: number;
   lifestealPct: number;
+  abilityHaste: number;
+  tenacityPct: number;
   guinsooStacks: number;
   lethalTempoStacks: number;
   krakenStacks: number;
   rfcCharge: number;
+  keystoneId: KeystoneRuneId;
+  fleetCharge: number;
+  fleetMsTimer: number;
+  hobRemaining: number;
+  hobCooldown: number;
+  nimbusTimer: number;
+  equippedBoots: BootsId | null;
   equippedItems: ItemId[];
   attackPhase: AttackPhase;
   windupProgress: number;
