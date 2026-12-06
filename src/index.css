@@ -1,0 +1,122 @@
+@import url('https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/static/pretendard.min.css');
+
+:root {
+  --hextech-bg: #010a13;
+  --hextech-panel: rgba(9, 20, 40, 0.88);
+  --hextech-panel-solid: #091428;
+  --hextech-gold: #c8aa6e;
+  --hextech-gold-bright: #f0e6d2;
+  --hextech-gold-dark: #785a28;
+  --hextech-cyan: #0ac8b9;
+  --hextech-blue: #005a82;
+  --hextech-red: #e84057;
+  --hextech-green: #2ecc71;
+}
+
+* {
+  box-sizing: border-box;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-user-drag: none;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background-color: #060a10;
+  color: var(--hextech-gold-bright);
+  font-family: 'Pretendard', -apple-system, BlinkMacSystemFont, 'Malgun Gothic', sans-serif;
+}
+
+/* Hextech Panel Styling */
+.hex-panel {
+  background: linear-gradient(180deg, rgba(11, 23, 42, 0.92) 0%, rgba(1, 10, 19, 0.95) 100%);
+  border: 1px solid rgba(200, 170, 110, 0.42);
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(240, 230, 210, 0.12);
+  backdrop-filter: blur(8px);
+}
+
+.hex-btn {
+  background: linear-gradient(180deg, #1e282d 0%, #0d151d 100%);
+  border: 1px solid var(--hextech-gold-dark);
+  color: var(--hextech-gold-bright);
+  transition: all 0.12s ease;
+  cursor: pointer;
+}
+
+.hex-btn:hover {
+  border-color: var(--hextech-gold);
+  background: linear-gradient(180deg, #2a373f 0%, #14202b 100%);
+  box-shadow: 0 0 10px rgba(200, 170, 110, 0.25);
+}
+
+.hex-btn-active {
+  background: linear-gradient(180deg, rgba(10, 200, 185, 0.28) 0%, rgba(0, 90, 130, 0.38) 100%);
+  border-color: var(--hextech-cyan);
+  color: #ffffff;
+  box-shadow: 0 0 12px rgba(10, 200, 185, 0.35);
+}
+
+.hex-btn-gold-active {
+  background: linear-gradient(180deg, rgba(200, 170, 110, 0.34) 0%, rgba(120, 90, 40, 0.45) 100%);
+  border-color: var(--hextech-gold);
+  color: #fff6e0;
+  box-shadow: 0 0 10px rgba(200, 170, 110, 0.3);
+}
+
+/* Custom Range Slider */
+input[type='range'].hex-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 5px;
+  background: #142130;
+  border: 1px solid rgba(200, 170, 110, 0.35);
+  border-radius: 3px;
+  outline: none;
+}
+
+input[type='range'].hex-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  transform: rotate(45deg);
+  background: var(--hextech-gold);
+  border: 1px solid var(--hextech-gold-bright);
+  cursor: pointer;
+  box-shadow: 0 0 6px rgba(200, 170, 110, 0.6);
+}
+
+input[type='range'].hex-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 2px;
+  background: var(--hextech-gold);
+  border: 1px solid var(--hextech-gold-bright);
+  cursor: pointer;
+}
+
+/* Custom thin scrollbar for side drawers */
+.hex-scroll::-webkit-scrollbar {
+  width: 5px;
+}
+
+.hex-scroll::-webkit-scrollbar-track {
+  background: rgba(1, 10, 19, 0.6);
+}
+
+.hex-scroll::-webkit-scrollbar-thumb {
+  background: rgba(200, 170, 110, 0.4);
+  border-radius: 3px;
+}
+
+.hex-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(200, 170, 110, 0.75);
+}

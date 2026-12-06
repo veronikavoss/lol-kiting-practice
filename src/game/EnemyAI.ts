@@ -1,0 +1,394 @@
+import * as THREE from 'three';
+import { EnemyArchetype, GameSettings } from '../types/game';
+import { ARENA_HALF_SIZE, LOL_SCALE } from './constants';
+import { EnemyChampEntity, PlayerEntity } from './entities';
+import { animateUnitModel, createEnemyModel } from './ModelFactory';
+import { VfxManager } from './VfxManager';
+
+export class EnemyAIManager {
+  private scene: THREE.Scene;
+  private vfx: VfxManager;
+  public enemies: EnemyChampEntity[] = [];
+  private idCounter = 1;
+
+  constructor(scene: THREE.Scene, vfx: VfxManager) {
+    this.scene = scene;
+    this.vfx = vfx;
+  }
+
+  public syncSandboxRoster(settings: GameSettings): void {
+    const desired: Array<{ archetype: EnemyArchetype | 'dummy'; active: boolean }> = [
+      { archetype: 'dummy', active: settings.spawnDummy },
+      { archetype: 'bruiser', active: settings.spawnBruiser },
+      { archetype: 'mage', active: settings.spawnMage },
+      { archetype: 'adc', active: settings.spawnAdc },
+    ];
+
+    for (const item of desired) {
+      const existing = this.enemies.find((e) => e.archetype === item.archetype);
+      if (item.active && !existing) {
+        this.spawnEnemy(item.archetype, 1);
+      } else if (!item.active && existing) {
+        this.removeEnemy(existing);
+      }
+    }
+  }
+
+  public spawnChallengeWave(wave: number): void {
+    this.clearAll();
+    const scale = 1 + (wave - 1) * 0.14;
+    this.spawnEnemy('bruiser', scale, 8.5, -8.5);
+    if (wave >= 2) {
+      this.spawnEnemy('mage', scale, 10.5, -6.5);
+    }
+    if (wave >= 3) {
+      this.spawnEnemy('adc', scale, 6.5, -10.5);
+    }
+    if (wave >= 4) {
+      this.spawnEnemy('bruiser', scale * 1.1, -9.0, -9.0);
+    }
+  }
+
+  public clearAll(): void {
+    for (const e of this.enemies) {
+      this.scene.remove(e.mesh);
+    }
+    this.enemies = [];
+  }
+
+  private removeEnemy(enemy: EnemyChampEntity): void {
+    this.scene.remove(enemy.mesh);
+    this.enemies = this.enemies.filter((e) => e.id !== enemy.id);
+  }
+
+  public spawnEnemy(
+    archetype: EnemyArchetype | 'dummy',
+    waveScale = 1,
+    customX?: number,
+    customZ?: number
+  ): void {
+    const posMap: Record<EnemyArchetype | 'dummy', [number, number]> = {
+      dummy: [3.2, -3.2],
+      bruiser: [7.8, -7.8],
+      mage: [9.5, -4.5],
+      adc: [4.5, -9.5],
+    };
+    const [defaultX, defaultZ] = posMap[archetype];
+    const x = customX ?? defaultX;
+    const z = customZ ?? defaultZ;
+
+    const mesh = createEnemyModel(archetype);
+    mesh.position.set(x, 0, z);
+    this.scene.add(mesh);
+
+    const specMap = {
+      dummy: { label: '훈련용 허수아비', hp: 10000, spd: 0, range: 0, radius: 0.48 },
+      bruiser: { label: '돌진 브루저', hp: Math.round(1850 * waveScale), spd: 345 * LOL_SCALE, range: 1.55, radius: 0.56 },
+      mage: { label: '스킬샷 메이지', hp: Math.round(1350 * waveScale), spd: 315 * LOL_SCALE, range: 6.4, radius: 0.46 },
+      adc: { label: '맞딜 원딜', hp: Math.round(1400 * waveScale), spd: 335 * LOL_SCALE, range: 5.5, radius: 0.46 },
+    }[archetype];
+
+    this.enemies.push({
+      id: `enemy-${archetype}-${this.idCounter++}`,
+      kind: archetype === 'dummy' ? 'dummy' : 'enemy_champ',
+      team: 'red',
+      label: specMap.label,
+      archetype,
+      x,
+      z,
+      vx: 0,
+      vz: 0,
+      rotationY: -Math.PI * 0.75,
+      radius: specMap.radius,
+      hp: specMap.hp,
+      maxHp: specMap.hp,
+      alive: true,
+      mesh,
+      hitFlashTimer: 0,
+      attackRecoil: 0,
+      slowTimer: 0,
+      slowFactor: 0,
+      rootedTimer: 0,
+      stunTimer: 0,
+      shredTimer: 0,
+      silverStacks: 0,
+      silverStackTimer: 0,
+      baseSpeed: specMap.spd,
+      attackRange: specMap.range,
+      attackCooldown: 0.8,
+      aiActionCooldown: 2.2 + Math.random() * 1.4,
+      castWindupTimer: 0,
+      castKind: 'none',
+      castDirX: 0,
+      castDirZ: 0,
+      castTargetX: 0,
+      castTargetZ: 0,
+      dashTimer: 0,
+      dashVelX: 0,
+      dashVelZ: 0,
+      strafeSign: Math.random() > 0.5 ? 1 : -1,
+      strafeFlipTimer: 1.4,
+      respawnTimer: 0,
+    });
+  }
+
+  public update(
+    dt: number,
+    timeSec: number,
+    player: PlayerEntity,
+    isChallengeMode: boolean,
+    onDamagePlayer: (dmg: number) => void
+  ): void {
+    for (const e of this.enemies) {
+      if (!e.alive) {
+        if (!isChallengeMode) {
+          e.respawnTimer += dt;
+          if (e.respawnTimer >= 3.0) {
+            e.respawnTimer = 0;
+            e.alive = true;
+            e.hp = e.maxHp;
+            e.x = 7.5 + (Math.random() - 0.5) * 4;
+            e.z = -7.5 + (Math.random() - 0.5) * 4;
+            e.mesh.visible = true;
+          } else {
+            e.mesh.visible = false;
+          }
+        } else {
+          e.mesh.visible = false;
+        }
+        continue;
+      }
+
+      e.mesh.visible = true;
+      e.hitFlashTimer = Math.max(0, e.hitFlashTimer - dt);
+      e.attackRecoil = Math.max(0, e.attackRecoil - dt * 5);
+      e.slowTimer = Math.max(0, e.slowTimer - dt);
+      e.rootedTimer = Math.max(0, e.rootedTimer - dt);
+      e.stunTimer = Math.max(0, e.stunTimer - dt);
+      e.shredTimer = Math.max(0, e.shredTimer - dt);
+      e.attackCooldown = Math.max(0, e.attackCooldown - dt);
+      e.aiActionCooldown = Math.max(0, e.aiActionCooldown - dt);
+
+      if (e.silverStackTimer > 0) {
+        e.silverStackTimer -= dt;
+        if (e.silverStackTimer <= 0) e.silverStacks = 0;
+      }
+
+      if (e.archetype === 'dummy') {
+        e.mesh.position.set(e.x, 0, e.z);
+        animateUnitModel(e.mesh, timeSec, false, e.attackRecoil, false, false, e.hitFlashTimer > 0);
+        continue;
+      }
+
+      if (e.stunTimer > 0) {
+        animateUnitModel(e.mesh, timeSec, false, e.attackRecoil, false, false, e.hitFlashTimer > 0);
+        continue;
+      }
+
+      // Active dash movement (Bruiser lunge)
+      if (e.dashTimer > 0) {
+        e.dashTimer = Math.max(0, e.dashTimer - dt);
+        e.x = this.clampCoord(e.x + e.dashVelX * dt);
+        e.z = this.clampCoord(e.z + e.dashVelZ * dt);
+        e.mesh.position.set(e.x, 0, e.z);
+        if (Math.hypot(player.x - e.x, player.z - e.z) <= e.radius + player.radius + 0.35) {
+          e.dashTimer = 0;
+          onDamagePlayer(135);
+          player.slowTimer = 1.1;
+          player.slowFactor = 0.3;
+        }
+        animateUnitModel(e.mesh, timeSec, true, 0, false, false, e.hitFlashTimer > 0);
+        continue;
+      }
+
+      // Active telegraphed cast windup
+      if (e.castKind !== 'none') {
+        e.castWindupTimer -= dt;
+        if (e.castWindupTimer <= 0) {
+          this.executeTelegraphedCast(e, player, onDamagePlayer);
+          e.castKind = 'none';
+        }
+        e.mesh.position.set(e.x, 0, e.z);
+        e.mesh.rotation.y = e.rotationY;
+        animateUnitModel(e.mesh, timeSec, false, e.attackRecoil, false, false, e.hitFlashTimer > 0);
+        continue;
+      }
+
+      const dx = player.x - e.x;
+      const dz = player.z - e.z;
+      const dist = Math.max(0.01, Math.hypot(dx, dz));
+      const nx = dx / dist;
+      const nz = dz / dist;
+      e.rotationY = Math.atan2(nx, nz);
+
+      const moveSpd = e.baseSpeed * (e.slowTimer > 0 ? 1 - e.slowFactor : 1);
+      let isMoving = false;
+
+      if (e.archetype === 'bruiser') {
+        // Bruiser: aggressive chase + dash/hook telegraphs
+        if (e.aiActionCooldown <= 0 && dist > 2.2 && dist < 8.5 && e.rootedTimer <= 0) {
+          const useHook = Math.random() > 0.55;
+          e.castKind = useHook ? 'bruiser_hook' : 'bruiser_dash';
+          e.castWindupTimer = 0.45;
+          e.castDirX = nx;
+          e.castDirZ = nz;
+          e.aiActionCooldown = 4.8;
+          this.vfx.spawnBruiserLineTelegraph(
+            e.x,
+            e.z,
+            nx,
+            nz,
+            useHook ? 6.2 : 4.5,
+            useHook ? 0.85 : 1.05,
+            0.46,
+            e.id
+          );
+        } else if (dist > e.attackRange && e.rootedTimer <= 0) {
+          e.x = this.clampCoord(e.x + nx * moveSpd * dt);
+          e.z = this.clampCoord(e.z + nz * moveSpd * dt);
+          isMoving = true;
+        } else if (dist <= e.attackRange + 0.3 && e.attackCooldown <= 0) {
+          e.attackCooldown = 1.05;
+          e.attackRecoil = 0.9;
+          onDamagePlayer(95);
+        }
+      } else if (e.archetype === 'mage') {
+        // Mage: stay around 6.5u + predictive lead-shot snare + delayed blast
+        if (e.aiActionCooldown <= 0 && dist < 10.5) {
+          const useAoe = Math.random() > 0.45;
+          e.aiActionCooldown = 3.8;
+          if (useAoe) {
+            const leadX = this.clampCoord(player.x + player.vx * 0.55);
+            const leadZ = this.clampCoord(player.z + player.vz * 0.55);
+            this.vfx.spawnMageAoeZone(leadX, leadZ, 1.95, 1.1, e.id);
+          } else {
+            // Lead-shot linear snare orb predicting player velocity
+            const leadT = Math.min(0.65, dist / 11.5);
+            const tx = player.x + player.vx * leadT;
+            const tz = player.z + player.vz * leadT;
+            const ldx = tx - e.x;
+            const ldz = tz - e.z;
+            const lDist = Math.max(0.01, Math.hypot(ldx, ldz));
+            this.vfx.spawnProjectile({
+              x: e.x,
+              y: 0.9,
+              z: e.z,
+              targetId: null,
+              vx: (ldx / lDist) * 11.5,
+              vz: (ldz / lDist) * 11.5,
+              speed: 11.5,
+              damage: 130,
+              isPlayerAuto: false,
+              splashRadius: 0,
+              ownerTeam: 'red',
+              kind: 'mage_snare',
+              life: 1.1,
+              color: 0xd85eff,
+              size: 0.2,
+            });
+          }
+          e.attackRecoil = 0.8;
+        }
+
+        if (e.rootedTimer <= 0) {
+          if (dist < 4.5) {
+            // Back off
+            e.x = this.clampCoord(e.x - nx * moveSpd * dt);
+            e.z = this.clampCoord(e.z - nz * moveSpd * dt);
+            isMoving = true;
+          } else if (dist > 8.2) {
+            e.x = this.clampCoord(e.x + nx * moveSpd * dt);
+            e.z = this.clampCoord(e.z + nz * moveSpd * dt);
+            isMoving = true;
+          }
+        }
+      } else if (e.archetype === 'adc') {
+        // Enemy ADC: self-kiting marksman spacing around 5.2u
+        e.strafeFlipTimer -= dt;
+        if (e.strafeFlipTimer <= 0) {
+          e.strafeSign *= -1;
+          e.strafeFlipTimer = 1.2 + Math.random() * 1.2;
+        }
+
+        if (dist <= e.attackRange + 0.4 && e.attackCooldown <= 0) {
+          e.attackCooldown = 0.72;
+          e.attackRecoil = 0.8;
+          this.vfx.spawnProjectile({
+            x: e.x,
+            y: 0.9,
+            z: e.z,
+            targetId: player.id,
+            vx: 0,
+            vz: 0,
+            speed: 18,
+            damage: 68,
+            isPlayerAuto: false,
+            splashRadius: 0,
+            ownerTeam: 'red',
+            kind: 'auto',
+            life: 1.5,
+            color: 0xff6b57,
+            size: 0.11,
+          });
+        }
+
+        if (e.rootedTimer <= 0) {
+          if (dist < 4.0) {
+            e.x = this.clampCoord(e.x - nx * moveSpd * dt);
+            e.z = this.clampCoord(e.z - nz * moveSpd * dt);
+            isMoving = true;
+          } else if (dist > 6.2) {
+            e.x = this.clampCoord(e.x + nx * moveSpd * dt);
+            e.z = this.clampCoord(e.z + nz * moveSpd * dt);
+            isMoving = true;
+          } else {
+            // Lateral orb-walk weave
+            const px = -nz * e.strafeSign;
+            const pz = nx * e.strafeSign;
+            e.x = this.clampCoord(e.x + px * moveSpd * 0.75 * dt);
+            e.z = this.clampCoord(e.z + pz * moveSpd * 0.75 * dt);
+            isMoving = true;
+          }
+        }
+      }
+
+      e.mesh.position.set(e.x, 0, e.z);
+      e.mesh.rotation.y = e.rotationY;
+      animateUnitModel(e.mesh, timeSec, isMoving, e.attackRecoil, false, false, e.hitFlashTimer > 0);
+    }
+  }
+
+  private executeTelegraphedCast(
+    e: EnemyChampEntity,
+    player: PlayerEntity,
+    onDamagePlayer: (dmg: number) => void
+  ): void {
+    if (e.castKind === 'bruiser_dash') {
+      e.dashTimer = 0.28;
+      e.dashVelX = e.castDirX * 15.5;
+      e.dashVelZ = e.castDirZ * 15.5;
+    } else if (e.castKind === 'bruiser_hook') {
+      // Check hit along line
+      const relX = player.x - e.x;
+      const relZ = player.z - e.z;
+      const along = relX * e.castDirX + relZ * e.castDirZ;
+      const perp = Math.abs(relX * -e.castDirZ + relZ * e.castDirX);
+      if (along > 0 && along <= 6.2 && perp <= 0.85) {
+        // Pull player halfway toward bruiser
+        player.x = this.clampCoord(e.x + e.castDirX * 1.45);
+        player.z = this.clampCoord(e.z + e.castDirZ * 1.45);
+        player.targetX = player.x;
+        player.targetZ = player.z;
+        player.hasMoveOrder = false;
+        onDamagePlayer(150);
+        player.slowTimer = 1.2;
+        player.slowFactor = 0.35;
+        this.vfx.spawnBurst(player.x, 0.9, player.z, 0xff4757, 10, 4.5);
+      }
+    }
+  }
+
+  private clampCoord(v: number): number {
+    return Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, v));
+  }
+}

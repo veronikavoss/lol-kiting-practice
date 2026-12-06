@@ -1,0 +1,453 @@
+import React from 'react';
+import {
+  Crosshair,
+  Keyboard,
+  Lock,
+  Maximize2,
+  Unlock,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { CHAMPION_SPECS, formatKeyCodeLabel, SUMMONER_SPELLS } from '../game/constants';
+import { HudSnapshot, KeyBindings } from '../types/game';
+
+interface BottomHudProps {
+  hud: HudSnapshot;
+  keybinds: KeyBindings;
+  muted: boolean;
+  onToggleMute: () => void;
+  onToggleCameraLock: () => void;
+  onToggleTargetChampOnly: () => void;
+  onOpenKeybinds: () => void;
+  onToggleFullscreen: () => void;
+}
+
+export const BottomHud: React.FC<BottomHudProps> = ({
+  hud,
+  keybinds,
+  muted,
+  onToggleMute,
+  onToggleCameraLock,
+  onToggleTargetChampOnly,
+  onOpenKeybinds,
+  onToggleFullscreen,
+}) => {
+  const spec = CHAMPION_SPECS[hud.championId];
+  const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
+  const mpPct = Math.max(0, Math.min(100, (hud.mp / Math.max(1, hud.maxMp)) * 100));
+
+  const renderSkillBox = (
+    keyLabel: string,
+    title: string,
+    desc: string,
+    cd: number,
+    maxCd: number,
+    accent: string,
+    badgeText?: string,
+    isActiveHighlight = false
+  ) => {
+    const cdPct = maxCd > 0 ? Math.min(100, (cd / maxCd) * 100) : 0;
+    return (
+      <div
+        title={`${title}\n${desc}`}
+        style={{
+          position: 'relative',
+          width: 48,
+          height: 48,
+          borderRadius: 6,
+          background: isActiveHighlight
+            ? 'linear-gradient(180deg, rgba(10, 200, 185, 0.35), rgba(9, 20, 40, 0.95))'
+            : 'linear-gradient(180deg, #132036, #070e1a)',
+          border: `1.5px solid ${isActiveHighlight ? '#0ac8b9' : 'rgba(200, 170, 110, 0.55)'}`,
+          display: 'flex',
+          flexDirection: 'column',
+          alignItems: 'center',
+          justifyContent: 'center',
+          overflow: 'hidden',
+          boxShadow: isActiveHighlight ? '0 0 12px rgba(10, 200, 185, 0.45)' : undefined,
+        }}
+      >
+        <span style={{ fontSize: 12, fontWeight: 800, color: accent, letterSpacing: 0.2 }}>
+          {title.slice(0, 3)}
+        </span>
+        {badgeText && (
+          <span
+            style={{
+              fontSize: 9,
+              fontWeight: 700,
+              color: '#f0e6d2',
+              background: 'rgba(0,0,0,0.65)',
+              padding: '0 4px',
+              borderRadius: 3,
+              marginTop: 2,
+            }}
+          >
+            {badgeText}
+          </span>
+        )}
+
+        {/* Cooldown overlay */}
+        {cd > 0.05 && (
+          <div
+            style={{
+              position: 'absolute',
+              inset: 0,
+              background: 'rgba(2, 6, 12, 0.78)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 14,
+              fontWeight: 800,
+              color: '#f0e6d2',
+            }}
+          >
+            <div
+              style={{
+                position: 'absolute',
+                bottom: 0,
+                left: 0,
+                right: 0,
+                height: `${cdPct}%`,
+                background: 'rgba(10, 200, 185, 0.16)',
+                pointerEvents: 'none',
+              }}
+            />
+            <span style={{ position: 'relative' }}>{cd >= 1 ? cd.toFixed(0) : cd.toFixed(1)}</span>
+          </div>
+        )}
+
+        <span
+          style={{
+            position: 'absolute',
+            top: 2,
+            left: 4,
+            fontSize: 10,
+            fontWeight: 800,
+            color: '#c8aa6e',
+            textShadow: '0 1px 2px #000',
+          }}
+        >
+          {keyLabel}
+        </span>
+      </div>
+    );
+  };
+
+  return (
+    <div
+      data-hud="true"
+      onMouseDown={(e) => e.stopPropagation()}
+      onContextMenu={(e) => {
+        e.preventDefault();
+        e.stopPropagation();
+      }}
+      className="hex-panel"
+      style={{
+        position: 'absolute',
+        bottom: 14,
+        left: '50%',
+        transform: 'translateX(-50%)',
+        zIndex: 25,
+        display: 'flex',
+        alignItems: 'center',
+        gap: 14,
+        padding: '10px 16px',
+        borderRadius: 10,
+        minWidth: 680,
+      }}
+    >
+      {/* Champion Portrait & Stats */}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+        <div
+          style={{
+            width: 58,
+            height: 58,
+            borderRadius: '50%',
+            border: `2.5px solid ${spec.accentColor}`,
+            background: 'radial-gradient(circle at 35% 30%, #1d3252, #070d18)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            boxShadow: `0 0 14px ${spec.accentColor}44`,
+            flexShrink: 0,
+          }}
+        >
+          <span style={{ fontSize: 13, fontWeight: 800, color: '#f0e6d2' }}>
+            {spec.name.replace('형', '')}
+          </span>
+          <span style={{ fontSize: 9, color: '#c8aa6e', fontWeight: 700 }}>LV 18</span>
+        </div>
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '3px 10px', fontSize: 11 }}>
+          <div>
+            <span style={{ color: '#8e9bae' }}>공격력 </span>
+            <strong style={{ color: '#f0e6d2' }}>{hud.ad}</strong>
+          </div>
+          <div>
+            <span style={{ color: '#8e9bae' }}>공속 </span>
+            <strong style={{ color: '#0ac8b9' }}>{hud.effectiveAS.toFixed(2)}</strong>
+          </div>
+          <div>
+            <span style={{ color: '#8e9bae' }}>이속 </span>
+            <strong style={{ color: '#2ecc71' }}>{hud.effectiveMS}</strong>
+          </div>
+          <div>
+            <span style={{ color: '#8e9bae' }}>사거리 </span>
+            <strong style={{ color: '#f2c94c' }}>{hud.effectiveRange}</strong>
+          </div>
+        </div>
+      </div>
+
+      {/* Divider */}
+      <div style={{ width: 1, height: 64, background: 'rgba(200, 170, 110, 0.25)' }} />
+
+      {/* Center Skills + HP/MP Bars */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8, flex: 1 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6, justifyContent: 'center' }}>
+          {/* Passive */}
+          <div
+            title={`${spec.passiveName} (패시브)\n${spec.passiveDesc}`}
+            style={{
+              width: 36,
+              height: 36,
+              borderRadius: 6,
+              border: '1px solid rgba(200, 170, 110, 0.4)',
+              background: hud.jinxExcitedTimer > 0 ? 'rgba(255, 79, 163, 0.3)' : '#0d1726',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: 10,
+              fontWeight: 700,
+              color: '#c8aa6e',
+              marginRight: 4,
+            }}
+          >
+            <span>P</span>
+            {hud.jinxExcitedTimer > 0 && (
+              <span style={{ fontSize: 9, color: '#ff8cc6' }}>{hud.jinxExcitedTimer.toFixed(1)}</span>
+            )}
+          </div>
+
+          {renderSkillBox(
+            formatKeyCodeLabel(keybinds.skillQ),
+            spec.skills.Q.name,
+            spec.skills.Q.shortDesc,
+            hud.qCooldown,
+            hud.qMaxCooldown,
+            spec.accentColor,
+            hud.championId === 'jinx'
+              ? hud.jinxRocketMode
+                ? '로켓'
+                : `${hud.jinxMinigunStacks}스택`
+              : hud.championId === 'vayne' && hud.vayneQEnhancedTimer > 0
+              ? '강화'
+              : undefined,
+            (hud.championId === 'jinx' && hud.jinxRocketMode) ||
+              (hud.championId === 'vayne' && hud.vayneQEnhancedTimer > 0)
+          )}
+
+          {renderSkillBox(
+            formatKeyCodeLabel(keybinds.skillW),
+            spec.skills.W.name,
+            spec.skills.W.shortDesc,
+            hud.wCooldown,
+            hud.wMaxCooldown,
+            spec.accentColor,
+            hud.championId === 'kogmaw' && hud.kogWActiveTimer > 0
+              ? `${hud.kogWActiveTimer.toFixed(1)}s`
+              : hud.championId === 'vayne'
+              ? '3타'
+              : undefined,
+            hud.championId === 'kogmaw' && hud.kogWActiveTimer > 0
+          )}
+
+          {renderSkillBox(
+            formatKeyCodeLabel(keybinds.skillE),
+            spec.skills.E.name,
+            spec.skills.E.shortDesc,
+            hud.eCooldown,
+            hud.eMaxCooldown,
+            spec.accentColor
+          )}
+
+          <div style={{ width: 8 }} />
+
+          {renderSkillBox(
+            formatKeyCodeLabel(keybinds.spellD),
+            SUMMONER_SPELLS.D.name,
+            SUMMONER_SPELLS.D.shortDesc,
+            hud.dCooldown,
+            hud.dMaxCooldown,
+            '#4da6ff',
+            hud.ghostTimer > 0 ? `${hud.ghostTimer.toFixed(1)}s` : undefined,
+            hud.ghostTimer > 0
+          )}
+
+          {renderSkillBox(
+            formatKeyCodeLabel(keybinds.spellF),
+            SUMMONER_SPELLS.F.name,
+            SUMMONER_SPELLS.F.shortDesc,
+            hud.fCooldown,
+            hud.fMaxCooldown,
+            '#f2c94c'
+          )}
+        </div>
+
+        {/* HP & MP Bars */}
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <div
+            style={{
+              position: 'relative',
+              height: 16,
+              background: '#08120c',
+              borderRadius: 3,
+              border: '1px solid rgba(200, 170, 110, 0.35)',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: `${hpPct}%`,
+                height: '100%',
+                background: 'linear-gradient(90deg, #1f8a4c, #2ecc71)',
+                transition: 'width 0.08s linear',
+              }}
+            />
+            <span
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 10,
+                fontWeight: 800,
+                color: '#ffffff',
+                textShadow: '0 1px 2px #000',
+              }}
+            >
+              {hud.hp} / {hud.maxHp}
+            </span>
+          </div>
+
+          <div
+            style={{
+              position: 'relative',
+              height: 12,
+              background: '#08101c',
+              borderRadius: 3,
+              border: '1px solid rgba(31, 142, 206, 0.45)',
+              overflow: 'hidden',
+            }}
+          >
+            <div
+              style={{
+                width: `${mpPct}%`,
+                height: '100%',
+                background: 'linear-gradient(90deg, #165e94, #28a0f0)',
+                transition: 'width 0.08s linear',
+              }}
+            />
+            <span
+              style={{
+                position: 'absolute',
+                inset: 0,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                fontSize: 9,
+                fontWeight: 700,
+                color: '#e5f4ff',
+                textShadow: '0 1px 2px #000',
+              }}
+            >
+              {hud.mp} / {hud.maxMp}
+            </span>
+          </div>
+        </div>
+      </div>
+
+      {/* Divider */}
+      <div style={{ width: 1, height: 64, background: 'rgba(200, 170, 110, 0.25)' }} />
+
+      {/* Quick Utility Buttons */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 5 }}>
+        <button
+          onClick={onToggleTargetChampOnly}
+          title={`챔피언만 조준 (${formatKeyCodeLabel(keybinds.targetChampionsOnly)})`}
+          className={`hex-btn ${hud.targetChampionsOnlyActive ? 'hex-btn-active' : ''}`}
+          style={{
+            padding: '5px 7px',
+            borderRadius: 5,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            fontSize: 11,
+            borderColor: hud.targetChampionsOnlyActive ? '#ff4757' : undefined,
+            color: hud.targetChampionsOnlyActive ? '#ff7b89' : undefined,
+          }}
+        >
+          <Crosshair size={13} />
+          <span>{formatKeyCodeLabel(keybinds.targetChampionsOnly)}</span>
+        </button>
+
+        <button
+          onClick={onToggleCameraLock}
+          title={`카메라 고정 (${formatKeyCodeLabel(keybinds.toggleCameraLock)}) / 중심 (Space)`}
+          className={`hex-btn ${hud.cameraLocked ? 'hex-btn-gold-active' : ''}`}
+          style={{
+            padding: '5px 7px',
+            borderRadius: 5,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            fontSize: 11,
+          }}
+        >
+          {hud.cameraLocked ? <Lock size={13} /> : <Unlock size={13} />}
+          <span>{formatKeyCodeLabel(keybinds.toggleCameraLock)}</span>
+        </button>
+
+        <button
+          onClick={onOpenKeybinds}
+          title="키 설정 커스터마이징"
+          className="hex-btn"
+          style={{ padding: '5px 7px', borderRadius: 5, display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}
+        >
+          <Keyboard size={13} />
+          <span>키설정</span>
+        </button>
+
+        <button
+          onClick={onToggleMute}
+          title="효과음 음소거"
+          className="hex-btn"
+          style={{ padding: '5px 7px', borderRadius: 5, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
+        >
+          {muted ? <VolumeX size={13} color="#ff5c6c" /> : <Volume2 size={13} color="#0ac8b9" />}
+        </button>
+
+        <button
+          onClick={onToggleFullscreen}
+          title="전체화면 전환"
+          className="hex-btn"
+          style={{
+            gridColumn: 'span 2',
+            padding: '4px 7px',
+            borderRadius: 5,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            fontSize: 11,
+          }}
+        >
+          <Maximize2 size={12} />
+          <span>전체화면</span>
+        </button>
+      </div>
+    </div>
+  );
+};
