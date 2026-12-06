@@ -53,3 +53,11 @@ npm run dev
 ```bash
 npm run build
 ```
+
+## Cloudflare Workers 배포
+
+- **라이브 URL**: https://lol-kiting-practice.bad-none.workers.dev
+
+```bash
+npm run deploy
+```
