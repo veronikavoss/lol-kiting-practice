@@ -11,13 +11,8 @@ import {
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {
-  BOOTS_CATALOG,
-  CHAMPION_SPECS,
-  formatKeyCodeLabel,
-  ITEM_CATALOG,
-  SUMMONER_SPELLS,
-} from '../game/constants';
+import { getBootsSpec, getChampionSpec, getItemSpec } from '../data/lolDb';
+import { formatKeyCodeLabel, SUMMONER_SPELLS } from '../game/constants';
 import { HudSnapshot, KeyBindings } from '../types/game';
 
 interface BottomHudProps {
@@ -49,7 +44,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   onClearBoots,
   onToggleFullscreen,
 }) => {
-  const spec = CHAMPION_SPECS[hud.championId];
+  const spec = getChampionSpec(hud.championId);
   const hpPct = Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100));
   const mpPct = Math.max(0, Math.min(100, (hud.mp / Math.max(1, hud.maxMp)) * 100));
 
@@ -177,6 +172,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <div
           style={{
+            position: 'relative',
             width: 58,
             height: 58,
             borderRadius: '50%',
@@ -188,15 +184,40 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             justifyContent: 'center',
             boxShadow: `0 0 14px ${spec.accentColor}44`,
             flexShrink: 0,
+            overflow: 'hidden',
           }}
+          title={`${spec.name} (${spec.title}) · Lv.${hud.playerLevel}`}
         >
-          <span style={{ fontSize: 13, fontWeight: 800, color: '#f0e6d2' }}>
-            {spec.name.replace('형', '')}
+          {spec.iconUrl ? (
+            <img
+              src={spec.iconUrl}
+              alt={spec.name}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          ) : (
+            <span style={{ fontSize: 12, fontWeight: 800, color: '#f0e6d2' }}>
+              {spec.name.slice(0, 3)}
+            </span>
+          )}
+          <span
+            style={{
+              position: 'absolute',
+              bottom: 0,
+              left: 0,
+              right: 0,
+              textAlign: 'center',
+              fontSize: 9,
+              color: '#f2c94c',
+              fontWeight: 800,
+              background: 'rgba(4, 10, 18, 0.82)',
+              padding: '1px 0',
+            }}
+          >
+            LV {hud.playerLevel}
           </span>
-          <span style={{ fontSize: 9, color: '#c8aa6e', fontWeight: 700 }}>LV 18</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: '3px 10px', fontSize: 11, whiteSpace: 'nowrap' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'auto auto', gap: '2px 9px', fontSize: 11, whiteSpace: 'nowrap' }}>
           <div style={{ whiteSpace: 'nowrap' }}>
             <span style={{ color: '#8e9bae' }}>공격력 </span>
             <strong style={{ color: '#f0e6d2' }}>{hud.ad}</strong>
@@ -213,16 +234,26 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             <span style={{ color: '#8e9bae' }}>사거리 </span>
             <strong style={{ color: '#f2c94c' }}>{hud.effectiveRange}</strong>
           </div>
-          {hud.critPct > 0 && (
+          <div style={{ whiteSpace: 'nowrap' }}>
+            <span style={{ color: '#8e9bae' }}>방/마 </span>
+            <strong style={{ color: '#66b3ff' }}>{hud.armor}</strong>
+            <span style={{ color: '#6d7a8c' }}>/</span>
+            <strong style={{ color: '#b76cff' }}>{hud.mr}</strong>
+          </div>
+          {hud.critPct > 0 ? (
             <div style={{ whiteSpace: 'nowrap' }}>
               <span style={{ color: '#8e9bae' }}>치명타 </span>
               <strong style={{ color: '#ffd166' }}>{hud.critPct}%</strong>
             </div>
-          )}
-          {hud.lifestealPct > 0 && (
+          ) : hud.lifestealPct > 0 ? (
             <div style={{ whiteSpace: 'nowrap' }}>
               <span style={{ color: '#8e9bae' }}>흡혈 </span>
               <strong style={{ color: '#ff6b81' }}>{hud.lifestealPct}%</strong>
+            </div>
+          ) : (
+            <div style={{ whiteSpace: 'nowrap' }}>
+              <span style={{ color: '#8e9bae' }}>선딜 </span>
+              <strong style={{ color: '#c8aa6e' }}>{(spec.windupPercent * 100).toFixed(1)}%</strong>
             </div>
           )}
         </div>
@@ -399,9 +430,12 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                 : `${hud.jinxMinigunStacks}스택`
               : hud.championId === 'vayne' && hud.vayneQEnhancedTimer > 0
               ? '강화'
+              : !spec.isSignature && hud.genericQBuffTimer > 0
+              ? `${hud.genericQBuffTimer.toFixed(1)}s`
               : undefined,
             (hud.championId === 'jinx' && hud.jinxRocketMode) ||
-              (hud.championId === 'vayne' && hud.vayneQEnhancedTimer > 0)
+              (hud.championId === 'vayne' && hud.vayneQEnhancedTimer > 0) ||
+              (!spec.isSignature && hud.genericQBuffTimer > 0)
           )}
 
           {renderSkillBox(
@@ -439,8 +473,11 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               ? `${Math.min(240, 40 + hud.kogRStacks * 40)}MP`
               : hud.championId === 'vayne' && hud.vayneRActiveTimer > 0
               ? `${hud.vayneRActiveTimer.toFixed(1)}s`
+              : !spec.isSignature && hud.genericRBuffTimer > 0
+              ? `${hud.genericRBuffTimer.toFixed(1)}s`
               : undefined,
-            hud.championId === 'vayne' && hud.vayneRActiveTimer > 0
+            (hud.championId === 'vayne' && hud.vayneRActiveTimer > 0) ||
+              (!spec.isSignature && hud.genericRBuffTimer > 0)
           )}
 
           <div style={{ width: 6 }} />
@@ -549,7 +586,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 28px)', gap: 3 }}>
             {Array.from({ length: 6 }).map((_, idx) => {
               const id = hud.equippedItems[idx];
-              const item = id ? ITEM_CATALOG[id] : null;
+              const item = id ? getItemSpec(id) : null;
               return (
                 <button
                   key={idx}
@@ -561,6 +598,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                     height: 28,
                     borderRadius: 4,
                     padding: 0,
+                    overflow: 'hidden',
                     fontSize: 9,
                     fontWeight: 800,
                     color: item ? item.color : '#465366',
@@ -568,7 +606,19 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                     cursor: item ? 'pointer' : 'default',
                   }}
                 >
-                  {item ? item.shortName.slice(0, 3) : ''}
+                  {item ? (
+                    item.iconUrl ? (
+                      <img
+                        src={item.iconUrl}
+                        alt={item.name}
+                        style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                      />
+                    ) : (
+                      item.shortName.slice(0, 3)
+                    )
+                  ) : (
+                    ''
+                  )}
                 </button>
               );
             })}
@@ -576,7 +626,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
 
           {/* Dedicated Boots Slot */}
           {(() => {
-            const boot = hud.equippedBoots ? BOOTS_CATALOG[hud.equippedBoots] : null;
+            const boot = hud.equippedBoots ? getBootsSpec(hud.equippedBoots) : null;
             return (
               <button
                 onClick={() => boot && onClearBoots()}
@@ -586,7 +636,8 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                   width: 34,
                   height: 59,
                   borderRadius: 5,
-                  padding: 2,
+                  padding: boot?.iconUrl ? 0 : 2,
+                  overflow: 'hidden',
                   display: 'flex',
                   flexDirection: 'column',
                   alignItems: 'center',
@@ -599,8 +650,18 @@ export const BottomHud: React.FC<BottomHudProps> = ({
                   cursor: boot ? 'pointer' : 'default',
                 }}
               >
-                <Footprints size={12} />
-                <span>{boot ? boot.shortName.slice(0, 3) : '신발'}</span>
+                {boot?.iconUrl ? (
+                  <img
+                    src={boot.iconUrl}
+                    alt={boot.name}
+                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                  />
+                ) : (
+                  <>
+                    <Footprints size={12} />
+                    <span>{boot ? boot.shortName.slice(0, 3) : '신발'}</span>
+                  </>
+                )}
               </button>
             );
           })()}
@@ -693,7 +754,15 @@ export const BottomHud: React.FC<BottomHudProps> = ({
           onClick={onOpenKeybinds}
           title="키 설정 커스터마이징"
           className="hex-btn"
-          style={{ padding: '5px 7px', borderRadius: 5, display: 'flex', alignItems: 'center', gap: 4, fontSize: 11 }}
+          style={{
+            padding: '5px 7px',
+            borderRadius: 5,
+            display: 'flex',
+            alignItems: 'center',
+            gap: 4,
+            fontSize: 11,
+            whiteSpace: 'nowrap',
+          }}
         >
           <Keyboard size={13} />
           <span>키설정</span>

@@ -1,13 +1,22 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { BottomHud } from './components/BottomHud';
 import { ChallengeOverlay } from './components/ChallengeOverlay';
+import { ChampionPickerModal } from './components/ChampionPickerModal';
+import { EnemyConfigModal } from './components/EnemyConfigModal';
 import { ItemShopModal } from './components/ItemShopModal';
 import { KeybindModal } from './components/KeybindModal';
 import { RhythmBar } from './components/RhythmBar';
 import { RuneModal } from './components/RuneModal';
 import { SandboxControls } from './components/SandboxControls';
+import { StartOverlay } from './components/StartOverlay';
 import { TelemetryPanel } from './components/TelemetryPanel';
 import { UnitBarsOverlay } from './components/UnitBarsOverlay';
+import {
+  getChampionSpec,
+  inferEnemyArchetype,
+  loadLolDatabase,
+  subscribeLolDb,
+} from './data/lolDb';
 import {
   DEFAULT_KEYBINDS,
   DEFAULT_RUNES,
@@ -18,6 +27,8 @@ import {
 import { GameEngine } from './game/GameEngine';
 import {
   BootsId,
+  ChampionId,
+  EnemyCustomConfig,
   GameSettings,
   HudSnapshot,
   ItemId,
@@ -50,9 +61,25 @@ function loadInitialSettings(): GameSettings {
         }
       : DEFAULT_RUNES;
 
+    const enemyConfig: EnemyCustomConfig = parsed.enemyConfig
+      ? {
+          ...DEFAULT_SETTINGS.enemyConfig,
+          ...parsed.enemyConfig,
+          level: Math.max(1, Math.min(18, Number(parsed.enemyConfig.level) || 18)),
+          equippedItems: Array.isArray(parsed.enemyConfig.equippedItems)
+            ? parsed.enemyConfig.equippedItems.slice(0, 6)
+            : [],
+        }
+      : DEFAULT_SETTINGS.enemyConfig;
+
+    const playerLevel = Math.max(1, Math.min(18, Number(parsed.playerLevel) || 18));
+
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      playerLevel,
+      useManualStatOverride: Boolean(parsed.useManualStatOverride),
+      enemyConfig,
       equippedBoots: migratedBoots,
       equippedItems: filteredItems,
       runes,
@@ -81,9 +108,18 @@ export function App() {
   const [settings, setSettings] = useState<GameSettings>(loadInitialSettings);
   const [keybinds, setKeybinds] = useState<KeyBindings>(loadInitialKeybinds);
   const [keybindModalOpen, setKeybindModalOpen] = useState(false);
-  const [itemShopOpen, setItemShopOpen] = useState(false);
+  const [shopTarget, setShopTarget] = useState<'player' | 'enemy' | null>(null);
+  const [champPickerTarget, setChampPickerTarget] = useState<'player' | 'enemy' | null>(null);
+  const [enemyConfigOpen, setEnemyConfigOpen] = useState(false);
   const [runeModalOpen, setRuneModalOpen] = useState(false);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
+  const [, setDbVersionTick] = useState(0);
+
+  useEffect(() => {
+    const unsub = subscribeLolDb(() => setDbVersionTick((t) => t + 1));
+    loadLolDatabase();
+    return unsub;
+  }, []);
 
   useEffect(() => {
     const container = mountRef.current;
@@ -123,6 +159,13 @@ export function App() {
       return next;
     });
   }, []);
+
+  const handleUpdateEnemyConfig = useCallback(
+    (nextEnemyConfig: EnemyCustomConfig) => {
+      handleUpdateSettings({ enemyConfig: nextEnemyConfig });
+    },
+    [handleUpdateSettings]
+  );
 
   const handleUpdateKeybinds = useCallback((next: KeyBindings) => {
     setKeybinds(next);
@@ -205,6 +248,98 @@ export function App() {
     });
   }, []);
 
+  // Enemy Shop Handlers
+  const handleEquipEnemyItem = useCallback(
+    (id: ItemId) => {
+      setSettings((prev) => {
+        if (prev.enemyConfig.equippedItems.length >= 6) return prev;
+        const nextEnemyConfig: EnemyCustomConfig = {
+          ...prev.enemyConfig,
+          equippedItems: [...prev.enemyConfig.equippedItems, id],
+        };
+        const next = { ...prev, enemyConfig: nextEnemyConfig };
+        try {
+          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+        } catch {
+          // ignore
+        }
+        engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+        return next;
+      });
+    },
+    []
+  );
+
+  const handleRemoveEnemyItemAt = useCallback((index: number) => {
+    setSettings((prev) => {
+      const nextEnemyConfig: EnemyCustomConfig = {
+        ...prev.enemyConfig,
+        equippedItems: prev.enemyConfig.equippedItems.filter((_, i) => i !== index),
+      };
+      const next = { ...prev, enemyConfig: nextEnemyConfig };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+      return next;
+    });
+  }, []);
+
+  const handleSetEnemyBoots = useCallback((bootsId: BootsId | null) => {
+    setSettings((prev) => {
+      const nextEnemyConfig: EnemyCustomConfig = {
+        ...prev.enemyConfig,
+        equippedBoots: bootsId,
+      };
+      const next = { ...prev, enemyConfig: nextEnemyConfig };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+      return next;
+    });
+  }, []);
+
+  const handleApplyEnemyPreset = useCallback((boots: BootsId | null, items: ItemId[]) => {
+    setSettings((prev) => {
+      const nextEnemyConfig: EnemyCustomConfig = {
+        ...prev.enemyConfig,
+        equippedBoots: boots,
+        equippedItems: items.slice(0, 6),
+      };
+      const next = { ...prev, enemyConfig: nextEnemyConfig };
+      try {
+        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+      } catch {
+        // ignore
+      }
+      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+      return next;
+    });
+  }, []);
+
+  const handleSelectChampionFromDb = useCallback(
+    (cid: ChampionId) => {
+      if (champPickerTarget === 'enemy') {
+        const spec = getChampionSpec(cid);
+        const inferred = inferEnemyArchetype(spec);
+        handleUpdateEnemyConfig({
+          ...settings.enemyConfig,
+          enabled: true,
+          championId: cid,
+          archetype: inferred,
+        });
+      } else if (champPickerTarget === 'player') {
+        handleUpdateSettings({ championId: cid });
+      }
+    },
+    [champPickerTarget, handleUpdateEnemyConfig, handleUpdateSettings, settings.enemyConfig]
+  );
+
   const handleChangeRunes = useCallback((runes: RuneConfig) => {
     setSettings((prev) => {
       const next = { ...prev, runes };
@@ -240,6 +375,8 @@ export function App() {
     });
   }, []);
 
+  const isEnemyShop = shopTarget === 'enemy';
+
   return (
     <div
       onContextMenu={(e) => e.preventDefault()}
@@ -263,12 +400,30 @@ export function App() {
       {/* Left Control Panel */}
       <SandboxControls
         settings={settings}
+        gameState={hud?.gameState ?? 'ready'}
+        onStartGame={() => engineRef.current?.startGame()}
+        onPauseToReady={() => engineRef.current?.pauseToReady()}
         onUpdateSettings={handleUpdateSettings}
         onResetCooldowns={() => engineRef.current?.resetCooldowns()}
-        onOpenShop={() => setItemShopOpen(true)}
+        onOpenShop={() => setShopTarget('player')}
         onOpenRunes={() => setRuneModalOpen(true)}
+        onOpenPlayerPicker={() => setChampPickerTarget('player')}
+        onOpenEnemyConfig={() => setEnemyConfigOpen(true)}
         onToggleGuinsoo={handleToggleGuinsoo}
       />
+
+      {/* Start Gate / Ready Lobby Overlay */}
+      {hud && (
+        <StartOverlay
+          hud={hud}
+          settings={settings}
+          onStart={() => engineRef.current?.startGame()}
+          onPauseToReady={() => engineRef.current?.pauseToReady()}
+          onOpenPlayerPicker={() => setChampPickerTarget('player')}
+          onOpenEnemyConfig={() => setEnemyConfigOpen(true)}
+          onOpenShop={() => setShopTarget('player')}
+        />
+      )}
 
       {/* Right Analytics Panel */}
       {hud && (
@@ -307,7 +462,7 @@ export function App() {
           onToggleCameraLock={() => engineRef.current?.toggleCameraLock()}
           onToggleTargetChampOnly={() => engineRef.current?.toggleTargetChampionsOnly()}
           onOpenKeybinds={() => setKeybindModalOpen(true)}
-          onOpenShop={() => setItemShopOpen(true)}
+          onOpenShop={() => setShopTarget('player')}
           onOpenRunes={() => setRuneModalOpen(true)}
           onRemoveItemAt={handleRemoveItemAt}
           onClearBoots={() => handleSetBoots(null)}
@@ -315,16 +470,42 @@ export function App() {
         />
       )}
 
-      {/* Item Shop Modal */}
+      {/* Enemy Customizer Modal */}
+      <EnemyConfigModal
+        open={enemyConfigOpen}
+        config={settings.enemyConfig}
+        onChange={handleUpdateEnemyConfig}
+        onOpenChampionPicker={() => setChampPickerTarget('enemy')}
+        onOpenEnemyShop={() => setShopTarget('enemy')}
+        onClose={() => setEnemyConfigOpen(false)}
+      />
+
+      {/* DB Champion Picker Modal (Player or Enemy) */}
+      <ChampionPickerModal
+        open={champPickerTarget !== null}
+        title={champPickerTarget === 'enemy' ? '적 챔피언 DB 선택' : '내 챔피언 DB 선택'}
+        selectedId={
+          champPickerTarget === 'enemy' ? settings.enemyConfig.championId : settings.championId
+        }
+        onSelect={handleSelectChampionFromDb}
+        onClose={() => setChampPickerTarget(null)}
+      />
+
+      {/* DB Item Shop Modal (Player or Enemy) */}
       <ItemShopModal
-        open={itemShopOpen}
-        equippedBoots={settings.equippedBoots}
-        equippedItems={settings.equippedItems}
-        onSetBoots={handleSetBoots}
-        onEquipItem={handleEquipItem}
-        onRemoveItemAt={handleRemoveItemAt}
-        onApplyPreset={handleApplyBuildPreset}
-        onClose={() => setItemShopOpen(false)}
+        open={shopTarget !== null}
+        title={
+          isEnemyShop
+            ? `적 챔피언 아이템 상점 (${getChampionSpec(settings.enemyConfig.championId).name})`
+            : '내 챔피언 아이템 상점 (전용 신발 1칸 + 일반 6칸)'
+        }
+        equippedBoots={isEnemyShop ? settings.enemyConfig.equippedBoots : settings.equippedBoots}
+        equippedItems={isEnemyShop ? settings.enemyConfig.equippedItems : settings.equippedItems}
+        onSetBoots={isEnemyShop ? handleSetEnemyBoots : handleSetBoots}
+        onEquipItem={isEnemyShop ? handleEquipEnemyItem : handleEquipItem}
+        onRemoveItemAt={isEnemyShop ? handleRemoveEnemyItemAt : handleRemoveItemAt}
+        onApplyPreset={isEnemyShop ? handleApplyEnemyPreset : handleApplyBuildPreset}
+        onClose={() => setShopTarget(null)}
       />
 
       {/* Rune Simulator Modal */}

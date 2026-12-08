@@ -10,8 +10,13 @@ function shadowize(obj: THREE.Object3D): void {
   });
 }
 
-export function createPlayerModel(championId: ChampionId): THREE.Group {
+export function createPlayerModel(
+  championId: ChampionId,
+  accentHex = '#0ac8b9',
+  isMelee = false
+): THREE.Group {
   const root = new THREE.Group();
+  const accentColorNum = parseInt(accentHex.replace('#', ''), 16) || 0x0ac8b9;
 
   // Base team ring under feet
   const baseRing = new THREE.Mesh(
@@ -126,7 +131,7 @@ export function createPlayerModel(championId: ChampionId): THREE.Group {
     aura.position.y = 0.06;
     aura.visible = false;
     root.add(aura);
-  } else {
+  } else if (championId === 'vayne') {
     // Vayne
     const cloakMat = new THREE.MeshStandardMaterial({ color: 0x1c2130, roughness: 0.7 });
     const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.5, 0.16), cloakMat);
@@ -188,6 +193,82 @@ export function createPlayerModel(championId: ChampionId): THREE.Group {
     const aura = new THREE.Mesh(
       new THREE.RingGeometry(0.54, 0.7, 24),
       new THREE.MeshBasicMaterial({ color: 0x3be8b0, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+    );
+    aura.name = 'auraMesh';
+    aura.rotation.x = -Math.PI / 2;
+    aura.position.y = 0.06;
+    aura.visible = false;
+    root.add(aura);
+  } else {
+    // Stylized DB Champion Model (ranged or melee tinted with champion accent color)
+    const darkMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.65 });
+    const accentMat = new THREE.MeshStandardMaterial({
+      color: accentColorNum,
+      emissive: accentColorNum,
+      emissiveIntensity: 0.25,
+      roughness: 0.4,
+      metalness: 0.35,
+    });
+
+    const leftLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.18), darkMat);
+    leftLeg.name = 'leftLeg';
+    leftLeg.position.set(-0.15, 0.25, 0);
+    const rightLeg = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.5, 0.18), darkMat);
+    rightLeg.name = 'rightLeg';
+    rightLeg.position.set(0.15, 0.25, 0);
+    body.add(leftLeg, rightLeg);
+
+    const torso = new THREE.Mesh(
+      new THREE.CylinderGeometry(isMelee ? 0.32 : 0.25, 0.22, 0.68, 8),
+      accentMat
+    );
+    torso.position.y = 0.84;
+    body.add(torso);
+
+    const shoulders = new THREE.Mesh(
+      new THREE.BoxGeometry(isMelee ? 0.82 : 0.62, 0.18, 0.34),
+      new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.6, roughness: 0.35 })
+    );
+    shoulders.position.y = 1.12;
+    body.add(shoulders);
+
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.21, 12, 12),
+      new THREE.MeshStandardMaterial({ color: 0xf1d5c4, roughness: 0.5 })
+    );
+    head.position.y = 1.35;
+    body.add(head);
+
+    const crest = new THREE.Mesh(new THREE.ConeGeometry(0.12, 0.26, 6), accentMat);
+    crest.position.set(0, 1.56, -0.04);
+    body.add(crest);
+
+    const weapon = new THREE.Group();
+    weapon.name = 'weapon';
+    if (isMelee) {
+      weapon.position.set(0.38, 0.9, 0.22);
+      const blade = new THREE.Mesh(
+        new THREE.BoxGeometry(0.1, 0.14, 1.05),
+        new THREE.MeshStandardMaterial({ color: 0xdbeafe, metalness: 0.8, roughness: 0.2 })
+      );
+      blade.position.z = 0.35;
+      weapon.add(blade);
+    } else {
+      weapon.position.set(0.32, 0.88, 0.24);
+      const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.08, 0.78, 8), accentMat);
+      rail.rotation.x = Math.PI / 2;
+      weapon.add(rail);
+    }
+    body.add(weapon);
+
+    const aura = new THREE.Mesh(
+      new THREE.RingGeometry(0.54, 0.7, 24),
+      new THREE.MeshBasicMaterial({
+        color: accentColorNum,
+        side: THREE.DoubleSide,
+        transparent: true,
+        opacity: 0.72,
+      })
     );
     aura.name = 'auraMesh';
     aura.rotation.x = -Math.PI / 2;

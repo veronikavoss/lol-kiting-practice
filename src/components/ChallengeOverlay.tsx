@@ -1,6 +1,6 @@
 import React from 'react';
 import { Award, RotateCcw, Trophy } from 'lucide-react';
-import { CHAMPION_SPECS } from '../game/constants';
+import { getChampionSpec } from '../data/lolDb';
 import { HudSnapshot } from '../types/game';
 
 interface ChallengeOverlayProps {
@@ -158,7 +158,7 @@ export const ChallengeOverlay: React.FC<ChallengeOverlayProps> = ({
                       }}
                     >
                       <span>
-                        #{idx + 1} [{rec.grade}] {CHAMPION_SPECS[rec.championId].name} (W{rec.wave})
+                        #{idx + 1} [{rec.grade}] {getChampionSpec(rec.championId).name} (W{rec.wave})
                       </span>
                       <strong style={{ color: '#f2c94c' }}>{rec.score.toLocaleString()}점</strong>
                     </div>

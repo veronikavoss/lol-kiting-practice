@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { EnemyArchetype, GameSettings } from '../types/game';
+import { getChampionSpec } from '../data/lolDb';
+import { EnemyArchetype, EnemyCustomConfig, GameSettings } from '../types/game';
 import { ARENA_HALF_SIZE, LOL_SCALE } from './constants';
 import { EnemyChampEntity, PlayerEntity } from './entities';
 import { animateUnitModel, createEnemyModel } from './ModelFactory';
+import { computeEnemyStats } from './statCalculator';
 import { VfxManager } from './VfxManager';
 
 export class EnemyAIManager {
@@ -16,7 +18,27 @@ export class EnemyAIManager {
     this.vfx = vfx;
   }
 
-  public syncSandboxRoster(settings: GameSettings): void {
+  public syncSandboxRoster(settings: GameSettings, resetHpToFull = false): void {
+    // 1. Sync Custom DB Enemy Champion
+    const cfg = settings.enemyConfig;
+    const existingCustom = this.enemies.find((e) => e.isCustom);
+    if (cfg?.enabled) {
+      if (
+        existingCustom &&
+        existingCustom.championId === cfg.championId &&
+        existingCustom.archetype === cfg.archetype
+      ) {
+        this.applyCustomStatsToEnemy(existingCustom, cfg, resetHpToFull);
+      } else {
+        const prevPos = existingCustom ? [existingCustom.x, existingCustom.z] as const : null;
+        if (existingCustom) this.removeEnemy(existingCustom);
+        this.spawnCustomEnemy(cfg, prevPos?.[0], prevPos?.[1]);
+      }
+    } else if (existingCustom) {
+      this.removeEnemy(existingCustom);
+    }
+
+    // 2. Sync Built-in Preset Enemies & Dummy (excluding custom enemy)
     const desired: Array<{ archetype: EnemyArchetype | 'dummy'; active: boolean }> = [
       { archetype: 'dummy', active: settings.spawnDummy },
       { archetype: 'bruiser', active: settings.spawnBruiser },
@@ -25,13 +47,115 @@ export class EnemyAIManager {
     ];
 
     for (const item of desired) {
-      const existing = this.enemies.find((e) => e.archetype === item.archetype);
+      const existing = this.enemies.find((e) => !e.isCustom && e.archetype === item.archetype);
       if (item.active && !existing) {
         this.spawnEnemy(item.archetype, 1);
       } else if (!item.active && existing) {
         this.removeEnemy(existing);
       }
     }
+  }
+
+  private applyCustomStatsToEnemy(
+    enemy: EnemyChampEntity,
+    cfg: EnemyCustomConfig,
+    resetHpToFull: boolean
+  ): void {
+    const spec = getChampionSpec(cfg.championId);
+    const computed = computeEnemyStats(spec, cfg.level, cfg.equippedBoots, cfg.equippedItems);
+    const hpRatio = enemy.maxHp > 0 ? enemy.hp / enemy.maxHp : 1;
+
+    enemy.label = spec.name;
+    enemy.level = cfg.level;
+    enemy.maxHp = computed.maxHp;
+    enemy.hp = resetHpToFull
+      ? computed.maxHp
+      : Math.max(1, Math.min(computed.maxHp, Math.round(computed.maxHp * hpRatio)));
+    enemy.armor = computed.armor;
+    enemy.mr = computed.mr;
+    enemy.attackDamage = computed.ad;
+    enemy.attackSpeed = computed.as;
+    enemy.critPct = computed.critPct;
+    enemy.baseSpeed = computed.ms * LOL_SCALE;
+    enemy.attackRange =
+      cfg.archetype === 'bruiser'
+        ? Math.max(1.5, Math.min(2.6, computed.rangeLol * LOL_SCALE))
+        : Math.max(4.8, Math.min(7.2, computed.rangeLol * LOL_SCALE));
+  }
+
+  public spawnCustomEnemy(cfg: EnemyCustomConfig, customX?: number, customZ?: number): void {
+    const spec = getChampionSpec(cfg.championId);
+    const computed = computeEnemyStats(spec, cfg.level, cfg.equippedBoots, cfg.equippedItems);
+    const posMap: Record<EnemyArchetype, [number, number]> = {
+      bruiser: [5.5, -5.5],
+      mage: [5.8, -4.6],
+      adc: [3.2, -5.6],
+    };
+    const [defX, defZ] = posMap[cfg.archetype];
+    const x = customX ?? defX;
+    const z = customZ ?? defZ;
+
+    const mesh = createEnemyModel(cfg.archetype);
+    mesh.position.set(x, 0, z);
+    this.scene.add(mesh);
+
+    const attackRange =
+      cfg.archetype === 'bruiser'
+        ? Math.max(1.5, Math.min(2.6, computed.rangeLol * LOL_SCALE))
+        : Math.max(4.8, Math.min(7.2, computed.rangeLol * LOL_SCALE));
+
+    this.enemies.push({
+      id: `enemy-custom-${this.idCounter++}`,
+      kind: 'enemy_champ',
+      team: 'red',
+      label: spec.name,
+      archetype: cfg.archetype,
+      isCustom: true,
+      championId: cfg.championId,
+      level: cfg.level,
+      x,
+      z,
+      vx: 0,
+      vz: 0,
+      rotationY: -Math.PI * 0.75,
+      radius: cfg.archetype === 'bruiser' ? 0.56 : 0.46,
+      hp: computed.maxHp,
+      maxHp: computed.maxHp,
+      armor: computed.armor,
+      mr: computed.mr,
+      alive: true,
+      mesh,
+      hitFlashTimer: 0,
+      attackRecoil: 0,
+      slowTimer: 0,
+      slowFactor: 0,
+      rootedTimer: 0,
+      stunTimer: 0,
+      shredTimer: 0,
+      silverStacks: 0,
+      silverStackTimer: 0,
+      ptaStacks: 0,
+      ptaExposedTimer: 0,
+      attackDamage: computed.ad,
+      attackSpeed: computed.as,
+      critPct: computed.critPct,
+      baseSpeed: computed.ms * LOL_SCALE,
+      attackRange,
+      attackCooldown: 0.65,
+      aiActionCooldown: 2.0 + Math.random() * 1.2,
+      castWindupTimer: 0,
+      castKind: 'none',
+      castDirX: 0,
+      castDirZ: 0,
+      castTargetX: 0,
+      castTargetZ: 0,
+      dashTimer: 0,
+      dashVelX: 0,
+      dashVelZ: 0,
+      strafeSign: Math.random() > 0.5 ? 1 : -1,
+      strafeFlipTimer: 1.4,
+      respawnTimer: 0,
+    });
   }
 
   public spawnChallengeWave(wave: number): void {
@@ -82,10 +206,50 @@ export class EnemyAIManager {
     this.scene.add(mesh);
 
     const specMap = {
-      dummy: { label: '훈련용 허수아비', hp: 10000, spd: 0, range: 0, radius: 0.48 },
-      bruiser: { label: '돌진 브루저', hp: Math.round(1850 * waveScale), spd: 345 * LOL_SCALE, range: 1.55, radius: 0.56 },
-      mage: { label: '스킬샷 메이지', hp: Math.round(1350 * waveScale), spd: 315 * LOL_SCALE, range: 6.0, radius: 0.46 },
-      adc: { label: '맞딜 원딜', hp: Math.round(1400 * waveScale), spd: 345 * LOL_SCALE, range: 5.6, radius: 0.46 },
+      dummy: {
+        label: '훈련용 허수아비',
+        hp: 10000,
+        armor: 0,
+        mr: 0,
+        ad: 0,
+        as: 1,
+        spd: 0,
+        range: 0,
+        radius: 0.48,
+      },
+      bruiser: {
+        label: '돌진 브루저',
+        hp: Math.round(1850 * waveScale),
+        armor: 75,
+        mr: 52,
+        ad: Math.round(95 * waveScale),
+        as: 0.95,
+        spd: 345 * LOL_SCALE,
+        range: 1.55,
+        radius: 0.56,
+      },
+      mage: {
+        label: '스킬샷 메이지',
+        hp: Math.round(1350 * waveScale),
+        armor: 50,
+        mr: 45,
+        ad: Math.round(62 * waveScale),
+        as: 0.8,
+        spd: 315 * LOL_SCALE,
+        range: 6.0,
+        radius: 0.46,
+      },
+      adc: {
+        label: '맞딜 원딜',
+        hp: Math.round(1400 * waveScale),
+        armor: 55,
+        mr: 42,
+        ad: Math.round(78 * waveScale),
+        as: 1.38,
+        spd: 345 * LOL_SCALE,
+        range: 5.6,
+        radius: 0.46,
+      },
     }[archetype];
 
     this.enemies.push({
@@ -94,6 +258,7 @@ export class EnemyAIManager {
       team: 'red',
       label: specMap.label,
       archetype,
+      level: 11,
       x,
       z,
       vx: 0,
@@ -102,6 +267,8 @@ export class EnemyAIManager {
       radius: specMap.radius,
       hp: specMap.hp,
       maxHp: specMap.hp,
+      armor: specMap.armor,
+      mr: specMap.mr,
       alive: true,
       mesh,
       hitFlashTimer: 0,
@@ -115,6 +282,9 @@ export class EnemyAIManager {
       silverStackTimer: 0,
       ptaStacks: 0,
       ptaExposedTimer: 0,
+      attackDamage: specMap.ad,
+      attackSpeed: specMap.as,
+      critPct: 0,
       baseSpeed: specMap.spd,
       attackRange: specMap.range,
       attackCooldown: 0.8,
@@ -134,12 +304,22 @@ export class EnemyAIManager {
     });
   }
 
+  public updateIdlePreview(timeSec: number): void {
+    for (const e of this.enemies) {
+      if (!e.alive) continue;
+      e.mesh.visible = true;
+      e.mesh.position.set(e.x, 0, e.z);
+      e.mesh.rotation.y = e.rotationY;
+      animateUnitModel(e.mesh, timeSec, false, 0, false, false, false);
+    }
+  }
+
   public update(
     dt: number,
     timeSec: number,
     player: PlayerEntity,
     isChallengeMode: boolean,
-    onDamagePlayer: (dmg: number) => void
+    onDamagePlayer: (dmg: number, damageType?: 'physical' | 'magic') => void
   ): void {
     for (const e of this.enemies) {
       if (!e.alive) {
@@ -149,8 +329,8 @@ export class EnemyAIManager {
             e.respawnTimer = 0;
             e.alive = true;
             e.hp = e.maxHp;
-            e.x = 7.5 + (Math.random() - 0.5) * 4;
-            e.z = -7.5 + (Math.random() - 0.5) * 4;
+            e.x = 6.2 + (Math.random() - 0.5) * 3.5;
+            e.z = -6.2 + (Math.random() - 0.5) * 3.5;
             e.mesh.visible = true;
           } else {
             e.mesh.visible = false;
@@ -195,7 +375,7 @@ export class EnemyAIManager {
         e.mesh.position.set(e.x, 0, e.z);
         if (Math.hypot(player.x - e.x, player.z - e.z) <= e.radius + player.radius + 0.35) {
           e.dashTimer = 0;
-          onDamagePlayer(135);
+          onDamagePlayer(Math.round(Math.max(85, e.attackDamage * 1.35)), 'physical');
           player.slowTimer = 1.1;
           player.slowFactor = 0.3;
         }
@@ -225,9 +405,10 @@ export class EnemyAIManager {
 
       const moveSpd = e.baseSpeed * (e.slowTimer > 0 ? 1 - e.slowFactor : 1);
       let isMoving = false;
+      const rollAutoDmg = (base: number) =>
+        e.critPct > 0 && Math.random() * 100 < e.critPct ? Math.round(base * 1.75) : Math.round(base);
 
       if (e.archetype === 'bruiser') {
-        // Bruiser: aggressive chase + dash/hook telegraphs
         if (e.aiActionCooldown <= 0 && dist > 2.2 && dist < 8.5 && e.rootedTimer <= 0) {
           const useHook = Math.random() > 0.55;
           e.castKind = useHook ? 'bruiser_hook' : 'bruiser_dash';
@@ -249,13 +430,12 @@ export class EnemyAIManager {
           e.x = this.clampCoord(e.x + nx * moveSpd * dt);
           e.z = this.clampCoord(e.z + nz * moveSpd * dt);
           isMoving = true;
-        } else if (dist <= e.attackRange + 0.3 && e.attackCooldown <= 0) {
-          e.attackCooldown = 1.05;
+        } else if (dist <= e.attackRange + 0.35 && e.attackCooldown <= 0) {
+          e.attackCooldown = Math.max(0.32, 1 / Math.max(0.65, e.attackSpeed));
           e.attackRecoil = 0.9;
-          onDamagePlayer(95);
+          onDamagePlayer(rollAutoDmg(e.attackDamage), 'physical');
         }
       } else if (e.archetype === 'mage') {
-        // Mage: stay around 5.8u + predictive lead-shot snare + delayed blast + basic autos
         if (e.aiActionCooldown <= 0 && dist < 10.5) {
           const useAoe = Math.random() > 0.45;
           e.aiActionCooldown = 3.8;
@@ -264,7 +444,6 @@ export class EnemyAIManager {
             const leadZ = this.clampCoord(player.z + player.vz * 0.55);
             this.vfx.spawnMageAoeZone(leadX, leadZ, 1.95, 1.1, e.id);
           } else {
-            // Lead-shot linear snare orb predicting player velocity
             const leadT = Math.min(0.65, dist / 11.5);
             const tx = player.x + player.vx * leadT;
             const tz = player.z + player.vz * leadT;
@@ -279,7 +458,7 @@ export class EnemyAIManager {
               vx: (ldx / lDist) * 11.5,
               vz: (ldz / lDist) * 11.5,
               speed: 11.5,
-              damage: 130,
+              damage: Math.round(90 + e.level * 7),
               isPlayerAuto: false,
               splashRadius: 0,
               ownerTeam: 'red',
@@ -290,8 +469,8 @@ export class EnemyAIManager {
             });
           }
           e.attackRecoil = 0.8;
-        } else if (dist <= e.attackRange + 0.2 && e.attackCooldown <= 0) {
-          e.attackCooldown = 1.25;
+        } else if (dist <= e.attackRange + 0.25 && e.attackCooldown <= 0) {
+          e.attackCooldown = Math.max(0.4, 1 / Math.max(0.65, e.attackSpeed));
           e.attackRecoil = 0.65;
           this.vfx.spawnProjectile({
             x: e.x,
@@ -301,7 +480,7 @@ export class EnemyAIManager {
             vx: 0,
             vz: 0,
             speed: 14,
-            damage: 55,
+            damage: rollAutoDmg(e.attackDamage),
             isPlayerAuto: false,
             splashRadius: 0,
             ownerTeam: 'red',
@@ -317,20 +496,20 @@ export class EnemyAIManager {
             e.x = this.clampCoord(e.x - nx * moveSpd * dt);
             e.z = this.clampCoord(e.z - nz * moveSpd * dt);
             isMoving = true;
-          } else if (dist > 5.8) {
+          } else if (dist > Math.max(5.0, e.attackRange - 0.3)) {
             e.x = this.clampCoord(e.x + nx * moveSpd * dt);
             e.z = this.clampCoord(e.z + nz * moveSpd * dt);
             isMoving = true;
           }
         }
       } else if (e.archetype === 'adc') {
-        // Enemy ADC: aggressively engages inside 5.6u, fires autos & piercing arrow, kites at 3.4..4.9u
         e.strafeFlipTimer -= dt;
         if (e.strafeFlipTimer <= 0) {
           e.strafeSign *= -1;
           e.strafeFlipTimer = 1.1 + Math.random() * 1.0;
         }
 
+        const engageRange = Math.max(4.8, e.attackRange);
         if (e.aiActionCooldown <= 0 && dist <= 8.5) {
           e.aiActionCooldown = 4.6;
           const leadT = Math.min(0.4, dist / 15.5);
@@ -347,7 +526,7 @@ export class EnemyAIManager {
             vx: (ldx / lDist) * 15.5,
             vz: (ldz / lDist) * 15.5,
             speed: 15.5,
-            damage: 105,
+            damage: Math.round(Math.max(85, e.attackDamage * 1.35)),
             isPlayerAuto: false,
             splashRadius: 0,
             ownerTeam: 'red',
@@ -357,8 +536,8 @@ export class EnemyAIManager {
             size: 0.18,
           });
           e.attackRecoil = 0.85;
-        } else if (dist <= e.attackRange + 0.25 && e.attackCooldown <= 0) {
-          e.attackCooldown = 0.72;
+        } else if (dist <= engageRange + 0.25 && e.attackCooldown <= 0) {
+          e.attackCooldown = Math.max(0.28, 1 / Math.max(0.7, e.attackSpeed));
           e.attackRecoil = 0.8;
           this.vfx.spawnProjectile({
             x: e.x,
@@ -368,7 +547,7 @@ export class EnemyAIManager {
             vx: 0,
             vz: 0,
             speed: 18,
-            damage: 68,
+            damage: rollAutoDmg(e.attackDamage),
             isPlayerAuto: false,
             splashRadius: 0,
             ownerTeam: 'red',
@@ -384,12 +563,11 @@ export class EnemyAIManager {
             e.x = this.clampCoord(e.x - nx * moveSpd * dt);
             e.z = this.clampCoord(e.z - nz * moveSpd * dt);
             isMoving = true;
-          } else if (dist > 4.9) {
+          } else if (dist > engageRange - 0.65) {
             e.x = this.clampCoord(e.x + nx * moveSpd * dt);
             e.z = this.clampCoord(e.z + nz * moveSpd * dt);
             isMoving = true;
           } else {
-            // Lateral orb-walk weave
             const px = -nz * e.strafeSign;
             const pz = nx * e.strafeSign;
             e.x = this.clampCoord(e.x + px * moveSpd * 0.75 * dt);
@@ -408,26 +586,24 @@ export class EnemyAIManager {
   private executeTelegraphedCast(
     e: EnemyChampEntity,
     player: PlayerEntity,
-    onDamagePlayer: (dmg: number) => void
+    onDamagePlayer: (dmg: number, damageType?: 'physical' | 'magic') => void
   ): void {
     if (e.castKind === 'bruiser_dash') {
       e.dashTimer = 0.28;
       e.dashVelX = e.castDirX * 15.5;
       e.dashVelZ = e.castDirZ * 15.5;
     } else if (e.castKind === 'bruiser_hook') {
-      // Check hit along line
       const relX = player.x - e.x;
       const relZ = player.z - e.z;
       const along = relX * e.castDirX + relZ * e.castDirZ;
       const perp = Math.abs(relX * -e.castDirZ + relZ * e.castDirX);
       if (along > 0 && along <= 6.2 && perp <= 0.85) {
-        // Pull player halfway toward bruiser
         player.x = this.clampCoord(e.x + e.castDirX * 1.45);
         player.z = this.clampCoord(e.z + e.castDirZ * 1.45);
         player.targetX = player.x;
         player.targetZ = player.z;
         player.hasMoveOrder = false;
-        onDamagePlayer(150);
+        onDamagePlayer(Math.round(Math.max(110, e.attackDamage * 1.5)), 'physical');
         player.slowTimer = 1.2;
         player.slowFactor = 0.35;
         this.vfx.spawnBurst(player.x, 0.9, player.z, 0xff4757, 10, 4.5);

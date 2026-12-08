@@ -38,6 +38,7 @@ export interface ProjectileVfx {
     | 'kog_q'
     | 'kog_e'
     | 'vayne_e'
+    | 'generic_w'
     | 'mage_snare'
     | 'adc_pierce'
     | 'minion_orb';

@@ -18,6 +18,8 @@ export interface SimUnit {
   radius: number;
   hp: number;
   maxHp: number;
+  armor: number;
+  mr: number;
   alive: boolean;
   mesh: THREE.Group;
   hitFlashTimer: number;
@@ -76,6 +78,8 @@ export interface PlayerEntity extends SimUnit {
   kogRStackDecayTimer: number;
   vayneRActiveTimer: number;
   vayneStealthTimer: number;
+  genericQBuffTimer: number;
+  genericRBuffTimer: number;
   terminusLightStacks: number;
   terminusDarkStacks: number;
   terminusNextDark: boolean;
@@ -116,6 +120,12 @@ export interface PlayerEntity extends SimUnit {
 export interface EnemyChampEntity extends SimUnit {
   kind: 'enemy_champ' | 'dummy';
   archetype: EnemyArchetype | 'dummy';
+  isCustom?: boolean;
+  championId?: ChampionId;
+  level: number;
+  attackDamage: number;
+  attackSpeed: number;
+  critPct: number;
   baseSpeed: number;
   attackRange: number;
   attackCooldown: number;

@@ -1,8 +1,10 @@
 import * as THREE from 'three';
+import { getChampionSpec, normalizeChampionId, subscribeLolDb } from '../data/lolDb';
 import {
   BootsId,
   ChallengeRecord,
   ChampionId,
+  GameRunState,
   GameSettings,
   HudSnapshot,
   ItemId,
@@ -11,14 +13,15 @@ import {
 } from '../types/game';
 import { AudioEngine } from './AudioEngine';
 import { CameraController } from './CameraController';
-import { CombatEngine, computeRuneBonuses } from './CombatEngine';
-import { CHAMPION_SPECS, LOL_SCALE, SUMMONER_SPELLS } from './constants';
+import { CombatEngine, computeItemBonuses, computeRuneBonuses } from './CombatEngine';
+import { LOL_SCALE, SUMMONER_SPELLS } from './constants';
 import { EnemyAIManager } from './EnemyAI';
-import { FloatingTextItem, PlayerEntity, SimUnit } from './entities';
+import { EnemyChampEntity, FloatingTextItem, PlayerEntity, SimUnit } from './entities';
 import { InputManager } from './InputManager';
 import { buildMidlaneArena } from './MapBuilder';
 import { MinionSystem } from './MinionSystem';
 import { animateUnitModel, createPlayerModel } from './ModelFactory';
+import { computeChampionStatsAtLevel } from './statCalculator';
 import { TelemetryTracker } from './TelemetryTracker';
 import { VfxManager } from './VfxManager';
 
@@ -43,6 +46,9 @@ export class GameEngine {
 
   public settings: GameSettings;
   public player: PlayerEntity;
+  public gameState: GameRunState = 'ready';
+
+  private unsubDb: (() => void) | null = null;
 
   private floatingTexts: FloatingTextItem[] = [];
   private challengeWave = 1;
@@ -123,24 +129,29 @@ export class GameEngine {
       () => this.getAllUnits(),
       {
         onMoveOrder: (x, z) => {
+          if (this.gameState !== 'playing') return;
           this.vfx.spawnClickMarker(x, z, false);
           this.audio.playMoveClick(false);
           this.combat.issueMoveOrder(x, z);
         },
         onAttackTargetOrder: (unit) => {
+          if (this.gameState !== 'playing') return;
           this.vfx.spawnClickMarker(unit.x, unit.z, true);
           this.audio.playMoveClick(true);
           this.combat.issueAttackTargetOrder(unit);
         },
         onAttackMoveOrder: (x, z) => {
+          if (this.gameState !== 'playing') return;
           this.vfx.spawnClickMarker(x, z, true);
           this.audio.playMoveClick(true);
           this.combat.issueAttackMoveOrder(x, z, this.input.isTargetChampionsOnly);
         },
         onStopOrder: () => {
+          if (this.gameState !== 'playing') return;
           this.combat.issueStopOrder();
         },
         onSkillCast: (slot, cx, cz) => {
+          if (this.gameState !== 'playing') return;
           this.combat.castSkill(slot, cx, cz);
         },
         onToggleCameraLock: () => {
@@ -159,6 +170,13 @@ export class GameEngine {
     this.audio.setMuted(this.settings.muted);
 
     this.applyModeSetup();
+    this.unsubDb = subscribeLolDb(() => {
+      this.syncPlayerStats(this.gameState === 'ready');
+      if (this.settings.mode === 'sandbox') {
+        this.enemyAI.syncSandboxRoster(this.settings, this.gameState === 'ready');
+      }
+      this.emitHudSnapshot();
+    });
     window.addEventListener('resize', this.handleResize);
     this.handleResize();
     this.emitHudSnapshot();
@@ -169,11 +187,28 @@ export class GameEngine {
     this.rhythmCanvas = canvas;
   }
 
+  public startGame(): void {
+    this.audio.unlock();
+    this.gameState = 'playing';
+    this.telemetry.reset();
+    this.emitHudSnapshot();
+  }
+
+  public pauseToReady(): void {
+    this.gameState = 'ready';
+    this.applyModeSetup();
+    this.emitHudSnapshot();
+  }
+
   private createPlayer(championId: ChampionId): PlayerEntity {
-    const spec = CHAMPION_SPECS[championId];
+    const normId = normalizeChampionId(championId);
+    const spec = getChampionSpec(normId);
+    const scaled = computeChampionStatsAtLevel(spec, this.settings.playerLevel ?? 18);
+    const itemBonus = computeItemBonuses(this.settings.equippedItems, this.settings.equippedBoots);
     const runeBonus = computeRuneBonuses(this.settings.runes);
-    const totalMaxHp = spec.maxHp + runeBonus.bonusHp;
-    const mesh = createPlayerModel(championId);
+    const totalMaxHp = Math.round(scaled.maxHp + itemBonus.hp + runeBonus.bonusHp);
+    const totalMaxMp = Math.round(scaled.maxMp + itemBonus.mp);
+    const mesh = createPlayerModel(normId, spec.accentColor, spec.attackType === 'MELEE');
     const startX = -4.2;
     const startZ = 4.2;
     mesh.position.set(startX, 0, startZ);
@@ -183,7 +218,7 @@ export class GameEngine {
       kind: 'player',
       team: 'blue',
       label: spec.name,
-      championId,
+      championId: normId,
       x: startX,
       z: startZ,
       vx: 0,
@@ -192,8 +227,10 @@ export class GameEngine {
       radius: 0.48,
       hp: totalMaxHp,
       maxHp: totalMaxHp,
-      mp: spec.maxMp,
-      maxMp: spec.maxMp,
+      armor: Math.round(scaled.armor + itemBonus.armor),
+      mr: Math.round(scaled.mr + itemBonus.mr),
+      mp: totalMaxMp,
+      maxMp: totalMaxMp,
       alive: true,
       mesh,
       hitFlashTimer: 0,
@@ -235,6 +272,8 @@ export class GameEngine {
       kogRStackDecayTimer: 0,
       vayneRActiveTimer: 0,
       vayneStealthTimer: 0,
+      genericQBuffTimer: 0,
+      genericRBuffTimer: 0,
       terminusLightStacks: 0,
       terminusDarkStacks: 0,
       terminusNextDark: false,
@@ -263,6 +302,21 @@ export class GameEngine {
       tasteOfBloodCooldown: 0,
       ptaLastTargetId: null,
     };
+  }
+
+  private syncPlayerStats(resetHpToFull = false): void {
+    const spec = getChampionSpec(this.player.championId);
+    const eff = this.combat.getEffectiveStats();
+    const hpRatio = this.player.maxHp > 0 ? this.player.hp / this.player.maxHp : 1;
+    this.player.label = spec.name;
+    this.player.maxHp = eff.maxHp;
+    this.player.maxMp = eff.maxMp;
+    this.player.armor = eff.armor;
+    this.player.mr = eff.mr;
+    this.player.hp = resetHpToFull
+      ? eff.maxHp
+      : Math.max(1, Math.min(eff.maxHp, Math.round(eff.maxHp * hpRatio)));
+    this.player.mp = Math.min(eff.maxMp, resetHpToFull ? eff.maxMp : this.player.mp);
   }
 
   public switchChampion(championId: ChampionId): void {
@@ -316,10 +370,15 @@ export class GameEngine {
       this.switchChampion(partial.championId);
     }
 
+    if (partial.playerLevel !== undefined) {
+      this.syncPlayerStats(this.gameState === 'ready');
+    }
+
     if (partial.mode && partial.mode !== prevMode) {
+      this.gameState = 'ready';
       this.applyModeSetup();
     } else if (this.settings.mode === 'sandbox') {
-      this.enemyAI.syncSandboxRoster(this.settings);
+      this.enemyAI.syncSandboxRoster(this.settings, this.gameState === 'ready');
       if (partial.minionWaveEnabled !== undefined && partial.minionWaveEnabled !== prevMinions) {
         if (partial.minionWaveEnabled) this.minions.spawnInitialWave();
         else this.minions.clearAll();
@@ -356,6 +415,7 @@ export class GameEngine {
   public equipItem(id: ItemId): void {
     if (this.settings.equippedItems.length >= 6) return;
     this.settings.equippedItems = [...this.settings.equippedItems, id];
+    this.syncPlayerStats(this.gameState === 'ready');
     this.emitHudSnapshot();
   }
 
@@ -364,6 +424,7 @@ export class GameEngine {
     this.player.guinsooStacks = 0;
     this.player.guinsooHitCounter = 0;
     this.player.krakenHitCounter = 0;
+    this.syncPlayerStats(this.gameState === 'ready');
     this.emitHudSnapshot();
   }
 
@@ -372,11 +433,13 @@ export class GameEngine {
     this.player.guinsooStacks = 0;
     this.player.guinsooHitCounter = 0;
     this.player.krakenHitCounter = 0;
+    this.syncPlayerStats(this.gameState === 'ready');
     this.emitHudSnapshot();
   }
 
   public setBoots(bootsId: BootsId | null): void {
     this.settings.equippedBoots = bootsId;
+    this.syncPlayerStats(this.gameState === 'ready');
     this.emitHudSnapshot();
   }
 
@@ -386,17 +449,13 @@ export class GameEngine {
     this.player.guinsooStacks = 0;
     this.player.guinsooHitCounter = 0;
     this.player.krakenHitCounter = 0;
+    this.syncPlayerStats(this.gameState === 'ready');
     this.emitHudSnapshot();
   }
 
   public updateRunes(runes: RuneConfig): void {
     this.settings.runes = runes;
-    const spec = CHAMPION_SPECS[this.player.championId];
-    const runeBonus = computeRuneBonuses(runes);
-    const nextMaxHp = spec.maxHp + runeBonus.bonusHp;
-    const diff = nextMaxHp - this.player.maxHp;
-    this.player.maxHp = nextMaxHp;
-    this.player.hp = Math.max(1, Math.min(nextMaxHp, this.player.hp + Math.max(0, diff)));
+    this.syncPlayerStats(this.gameState === 'ready');
     this.player.lethalTempoStacks = 0;
     this.player.fleetCharge = 0;
     this.player.hobCooldown = 0;
@@ -407,6 +466,7 @@ export class GameEngine {
   public restartChallenge(): void {
     this.settings.mode = 'challenge';
     this.applyModeSetup();
+    this.gameState = 'playing';
     this.emitHudSnapshot();
   }
 
@@ -533,7 +593,7 @@ export class GameEngine {
       c.position.y = 3.25 + Math.sin(timeSec * 2.5) * 0.1;
     }
 
-    if (!this.challengeGameOver) {
+    if (this.gameState === 'playing' && !this.challengeGameOver) {
       this.combat.update(dt, nowMs, this.input.isTargetChampionsOnly);
 
       this.minions.update(
@@ -542,7 +602,7 @@ export class GameEngine {
         this.settings.mode === 'challenge' || this.settings.minionWaveEnabled,
         this.getAllUnits(),
         (target, dmg) => {
-          this.combat.applyDamage(target, dmg, false, nowMs, false);
+          this.combat.applyDamage(target, dmg, false, nowMs, false, 'physical');
         }
       );
 
@@ -551,8 +611,8 @@ export class GameEngine {
         timeSec,
         this.player,
         this.settings.mode === 'challenge',
-        (dmg) => {
-          this.combat.applyDamage(this.player, dmg, false, nowMs, false);
+        (dmg, dmgType = 'physical') => {
+          this.combat.applyDamage(this.player, dmg, false, nowMs, false, dmgType);
         }
       );
 
@@ -601,15 +661,21 @@ export class GameEngine {
           tel.efficiencyPct
         ).score;
       }
+    } else if (this.gameState === 'ready') {
+      this.enemyAI.updateIdlePreview(timeSec);
     }
 
     // Update Player 3D mesh & animations
     this.player.mesh.position.set(this.player.x, 0, this.player.z);
     this.player.mesh.rotation.y = this.player.rotationY;
-    const isMoving = Math.hypot(this.player.vx, this.player.vz) > 0.1 || this.player.dashTimer > 0;
+    const isMoving =
+      this.gameState === 'playing' &&
+      (Math.hypot(this.player.vx, this.player.vz) > 0.1 || this.player.dashTimer > 0);
     const specialActive =
       (this.player.championId === 'kogmaw' && this.player.kogWActiveTimer > 0) ||
-      (this.player.championId === 'vayne' && this.player.vayneQEnhancedTimer > 0);
+      (this.player.championId === 'vayne' && this.player.vayneQEnhancedTimer > 0) ||
+      this.player.genericQBuffTimer > 0 ||
+      this.player.genericRBuffTimer > 0;
     animateUnitModel(
       this.player.mesh,
       timeSec,
@@ -757,11 +823,24 @@ export class GameEngine {
         const bx = pos.x - bw / 2;
         const by = pos.y;
 
-        // Label
-        ctx.font = '600 11px Pretendard, sans-serif';
+        // Label (with Level badge for champions)
+        ctx.font = '700 11px Pretendard, sans-serif';
         ctx.textAlign = 'center';
         ctx.fillStyle = u.kind === 'player' ? '#0ac8b9' : u.kind === 'dummy' ? '#f2c94c' : '#ff7b89';
-        ctx.fillText(u.label, pos.x, by - 5);
+        const displayLabel =
+          u.kind === 'player'
+            ? `Lv.${this.settings.playerLevel ?? 18} ${u.label}`
+            : u.kind === 'enemy_champ'
+            ? `Lv.${(u as EnemyChampEntity).level ?? 11} ${u.label}`
+            : u.label;
+        ctx.fillText(displayLabel, pos.x, by - 5);
+
+        // Armor / MR mini subtitle for enemy champions
+        if (u.kind === 'enemy_champ') {
+          ctx.font = '600 9px Pretendard, sans-serif';
+          ctx.fillStyle = '#b4c0cf';
+          ctx.fillText(`방 ${Math.round(u.armor)} · 마 ${Math.round(u.mr)}`, pos.x, by + bh + 11);
+        }
 
         // HP bar
         ctx.fillStyle = '#070b10';
@@ -841,7 +920,7 @@ export class GameEngine {
     const h = canvas.height;
     ctx.clearRect(0, 0, w, h);
 
-    const spec = CHAMPION_SPECS[this.player.championId];
+    const spec = getChampionSpec(this.player.championId);
     const windupRatio = spec.windupPercent;
     const windupW = w * windupRatio;
 
@@ -883,19 +962,24 @@ export class GameEngine {
   private emitHudSnapshot(): void {
     const nowMs = performance.now();
     const p = this.player;
-    const spec = CHAMPION_SPECS[p.championId];
+    const spec = getChampionSpec(p.championId);
     const eff = this.combat.getEffectiveStats();
     const tel = this.telemetry.getSnapshot(nowMs, eff.as, eff.ad);
 
     this.onHudUpdate({
+      gameState: this.gameState,
       championId: p.championId,
       championName: spec.name,
       championTitle: spec.title,
+      championIconUrl: spec.iconUrl,
+      playerLevel: this.settings.playerLevel ?? 18,
       hp: Math.round(p.hp),
       maxHp: p.maxHp,
       mp: Math.round(p.mp),
       maxMp: p.maxMp,
       ad: eff.ad,
+      armor: eff.armor,
+      mr: eff.mr,
       effectiveAS: Number(eff.as.toFixed(2)),
       effectiveMS: Math.round(eff.ms / LOL_SCALE),
       effectiveRange: Math.round(eff.rangeLol),
@@ -934,6 +1018,8 @@ export class GameEngine {
       fMaxCooldown: SUMMONER_SPELLS.F.cooldown,
       kogRStacks: p.kogRStacks,
       vayneRActiveTimer: p.vayneRActiveTimer,
+      genericQBuffTimer: p.genericQBuffTimer,
+      genericRBuffTimer: p.genericRBuffTimer,
       terminusLightStacks: p.terminusLightStacks,
       terminusDarkStacks: p.terminusDarkStacks,
       jinxRocketMode: p.jinxRocketMode,
@@ -962,6 +1048,8 @@ export class GameEngine {
   public dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
+    this.unsubDb?.();
+    this.unsubDb = null;
     cancelAnimationFrame(this.rafId);
     window.removeEventListener('resize', this.handleResize);
     this.input.dispose();

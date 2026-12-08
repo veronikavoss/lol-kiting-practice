@@ -1,8 +1,12 @@
-export type ChampionId = 'jinx' | 'kogmaw' | 'vayne';
+export type SignatureChampionId = 'jinx' | 'kogmaw' | 'vayne';
+
+export type ChampionId = string;
 
 export type EnemyArchetype = 'bruiser' | 'mage' | 'adc';
 
 export type GameMode = 'sandbox' | 'challenge';
+
+export type GameRunState = 'ready' | 'playing';
 
 export type AttackPhase = 'READY' | 'WINDUP' | 'COOLDOWN';
 
@@ -10,7 +14,20 @@ export type TargetChampOnlyMode = 'toggle' | 'hold';
 
 export type CancelRating = 'PERFECT' | 'GOOD' | 'LATE';
 
-export type BootsId = 'berserkers' | 'swiftness' | 'vamp_boots' | 'mercs';
+export type BootsId = string;
+
+export type ItemPassiveKey =
+  | 'guinsoo'
+  | 'navori'
+  | 'kraken'
+  | 'botrk'
+  | 'runaan'
+  | 'phantom_dancer'
+  | 'rfc'
+  | 'wits_end'
+  | 'ie'
+  | 'ldr'
+  | 'terminus';
 
 export interface BootsSpec {
   id: BootsId;
@@ -23,21 +40,16 @@ export interface BootsSpec {
   tenacityPct: number;
   slowResistPct: number;
   magicReducePct: number;
+  armor?: number;
+  mr?: number;
+  abilityHaste?: number;
+  magicPenFlat?: number;
+  gold?: number;
+  iconUrl?: string;
   desc: string;
 }
 
-export type ItemId =
-  | 'guinsoo'
-  | 'navori'
-  | 'kraken'
-  | 'botrk'
-  | 'runaan'
-  | 'phantom_dancer'
-  | 'rfc'
-  | 'wits_end'
-  | 'ie'
-  | 'ldr'
-  | 'terminus';
+export type ItemId = string;
 
 export type KeystoneRuneId = 'lethal_tempo' | 'pta' | 'fleet' | 'hail_of_blades';
 export type LegendRuneId = 'alacrity' | 'bloodline' | 'haste';
@@ -61,6 +73,11 @@ export interface ItemSpec {
   shortName: string;
   color: string;
   ad: number;
+  ap?: number;
+  hp?: number;
+  mp?: number;
+  armor?: number;
+  mr?: number;
   asPct: number;
   msFlat: number;
   msPct: number;
@@ -68,8 +85,26 @@ export interface ItemSpec {
   lifestealPct: number;
   onHitMagic: number;
   armorPenPct: number;
+  lethality?: number;
+  magicPenPct?: number;
+  magicPenFlat?: number;
+  abilityHaste?: number;
+  tenacityPct?: number;
+  gold?: number;
+  iconUrl?: string;
+  tags?: string[];
+  passiveKey?: ItemPassiveKey;
   passiveTitle?: string;
   passiveDesc?: string;
+}
+
+export interface EnemyCustomConfig {
+  enabled: boolean;
+  championId: ChampionId;
+  archetype: EnemyArchetype;
+  level: number;
+  equippedBoots: BootsId | null;
+  equippedItems: ItemId[];
 }
 
 export interface KeyBindings {
@@ -92,11 +127,14 @@ export interface GameSettings {
   moveSpeed: number;
   rangeBonus: number;
   championId: ChampionId;
+  playerLevel: number;
+  useManualStatOverride: boolean;
   mode: GameMode;
   spawnBruiser: boolean;
   spawnMage: boolean;
   spawnAdc: boolean;
   spawnDummy: boolean;
+  enemyConfig: EnemyCustomConfig;
   minionWaveEnabled: boolean;
   godMode: boolean;
   showRhythmBar: boolean;
@@ -124,18 +162,32 @@ export interface SkillSlotSpec {
 
 export interface ChampionSpec {
   id: ChampionId;
+  ddragonKey?: string;
   name: string;
   title: string;
   roleTag: string;
   accentColor: string;
+  iconUrl?: string;
+  attackType?: 'MELEE' | 'RANGED';
+  roles?: string[];
+  isSignature?: boolean;
   baseRange: number;
   windupPercent: number;
   baseAS: number;
+  asRatio?: number;
+  asPerLevel?: number;
   baseMS: number;
   ad: number;
-  projSpeed: number;
+  adPerLevel?: number;
   maxHp: number;
+  hpPerLevel?: number;
   maxMp: number;
+  mpPerLevel?: number;
+  armor?: number;
+  armorPerLevel?: number;
+  mr?: number;
+  mrPerLevel?: number;
+  projSpeed: number;
   passiveName: string;
   passiveDesc: string;
   skills: {
@@ -176,14 +228,19 @@ export interface ChallengeRecord {
 }
 
 export interface HudSnapshot {
+  gameState: GameRunState;
   championId: ChampionId;
   championName: string;
   championTitle: string;
+  championIconUrl?: string;
+  playerLevel: number;
   hp: number;
   maxHp: number;
   mp: number;
   maxMp: number;
   ad: number;
+  armor: number;
+  mr: number;
   effectiveAS: number;
   effectiveMS: number;
   effectiveRange: number;
@@ -220,6 +277,8 @@ export interface HudSnapshot {
   fMaxCooldown: number;
   kogRStacks: number;
   vayneRActiveTimer: number;
+  genericQBuffTimer: number;
+  genericRBuffTimer: number;
   terminusLightStacks: number;
   terminusDarkStacks: number;
   jinxRocketMode: boolean;

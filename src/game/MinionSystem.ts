@@ -91,6 +91,8 @@ export class MinionSystem {
       radius: 0.36,
       hp: isMelee ? 430 : 280,
       maxHp: isMelee ? 430 : 280,
+      armor: 0,
+      mr: 0,
       alive: true,
       mesh,
       hitFlashTimer: 0,
