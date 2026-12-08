@@ -27,6 +27,7 @@ interface BottomHudProps {
   onOpenRunes: () => void;
   onRemoveItemAt: (index: number) => void;
   onClearBoots: () => void;
+  onCastSkill: (slot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F') => void;
   onToggleFullscreen: () => void;
 }
 
@@ -42,6 +43,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   onOpenRunes,
   onRemoveItemAt,
   onClearBoots,
+  onCastSkill,
   onToggleFullscreen,
 }) => {
   const spec = getChampionSpec(hud.championId);
@@ -49,6 +51,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   const mpPct = Math.max(0, Math.min(100, (hud.mp / Math.max(1, hud.maxMp)) * 100));
 
   const renderSkillBox = (
+    slot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F',
     keyLabel: string,
     title: string,
     desc: string,
@@ -56,45 +59,66 @@ export const BottomHud: React.FC<BottomHudProps> = ({
     maxCd: number,
     accent: string,
     badgeText?: string,
-    isActiveHighlight = false
+    isActiveHighlight = false,
+    isPassive = false
   ) => {
     const cdPct = maxCd > 0 ? Math.min(100, (cd / maxCd) * 100) : 0;
+    const isPendingAim = hud.pendingSkillSlot === slot;
+    const highlighted = isActiveHighlight || isPendingAim;
+    const canClick = !isPassive && hud.gameState === 'playing';
     return (
-      <div
-        title={`${title}\n${desc}`}
+      <button
+        type="button"
+        onClick={() => canClick && onCastSkill(slot)}
+        disabled={isPassive}
+        title={`${title} (${keyLabel} / 클릭 시전)\n${desc}`}
         style={{
           position: 'relative',
           width: 44,
           height: 46,
+          padding: 0,
           borderRadius: 6,
-          background: isActiveHighlight
+          background: isPendingAim
+            ? 'linear-gradient(180deg, rgba(242, 201, 76, 0.38), rgba(16, 26, 46, 0.96))'
+            : isActiveHighlight
             ? 'linear-gradient(180deg, rgba(10, 200, 185, 0.35), rgba(9, 20, 40, 0.95))'
             : 'linear-gradient(180deg, #132036, #070e1a)',
-          border: `1.5px solid ${isActiveHighlight ? '#0ac8b9' : 'rgba(200, 170, 110, 0.55)'}`,
+          border: `1.5px solid ${
+            isPendingAim
+              ? '#f2c94c'
+              : isActiveHighlight
+              ? '#0ac8b9'
+              : 'rgba(200, 170, 110, 0.55)'
+          }`,
           display: 'flex',
           flexDirection: 'column',
           alignItems: 'center',
           justifyContent: 'center',
           overflow: 'hidden',
-          boxShadow: isActiveHighlight ? '0 0 12px rgba(10, 200, 185, 0.45)' : undefined,
+          cursor: canClick ? 'pointer' : 'default',
+          boxShadow: isPendingAim
+            ? '0 0 14px rgba(242, 201, 76, 0.65)'
+            : highlighted
+            ? '0 0 12px rgba(10, 200, 185, 0.45)'
+            : undefined,
         }}
       >
         <span style={{ fontSize: 12, fontWeight: 800, color: accent, letterSpacing: 0.2 }}>
           {title.slice(0, 3)}
         </span>
-        {badgeText && (
+        {(isPendingAim || badgeText) && (
           <span
             style={{
               fontSize: 9,
               fontWeight: 700,
-              color: '#f0e6d2',
-              background: 'rgba(0,0,0,0.65)',
+              color: isPendingAim ? '#091428' : '#f0e6d2',
+              background: isPendingAim ? '#f2c94c' : 'rgba(0,0,0,0.65)',
               padding: '0 4px',
               borderRadius: 3,
               marginTop: 2,
             }}
           >
-            {badgeText}
+            {isPendingAim ? '조준' : badgeText}
           </span>
         )}
 
@@ -111,6 +135,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               fontSize: 14,
               fontWeight: 800,
               color: '#f0e6d2',
+              pointerEvents: 'none',
             }}
           >
             <div
@@ -137,11 +162,12 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             fontWeight: 800,
             color: '#c8aa6e',
             textShadow: '0 1px 2px #000',
+            pointerEvents: 'none',
           }}
         >
           {keyLabel}
         </span>
-      </div>
+      </button>
     );
   };
 
@@ -260,7 +286,8 @@ export const BottomHud: React.FC<BottomHudProps> = ({
       </div>
 
       {/* Live Item / Rune Stack Pills */}
-      {(hud.guinsooStacks > 0 ||
+      {(hud.pendingSkillSlot !== null ||
+        hud.guinsooStacks > 0 ||
         hud.lethalTempoStacks > 0 ||
         hud.equippedItems.includes('guinsoo') ||
         hud.equippedItems.includes('terminus') ||
@@ -278,6 +305,21 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             pointerEvents: 'none',
           }}
         >
+          {hud.pendingSkillSlot !== null && (
+            <div
+              style={{
+                padding: '2px 9px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(242, 201, 76, 0.95)',
+                border: '1px solid #fff3c4',
+                color: '#091428',
+              }}
+            >
+              [{hud.pendingSkillSlot}] 전장 좌클릭으로 시전 (우클릭·ESC 취소)
+            </div>
+          )}
           {hud.equippedItems.includes('guinsoo') && (
             <div
               style={{
@@ -418,6 +460,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
           </div>
 
           {renderSkillBox(
+            'Q',
             formatKeyCodeLabel(keybinds.skillQ),
             spec.skills.Q.name,
             spec.skills.Q.shortDesc,
@@ -435,10 +478,12 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               : undefined,
             (hud.championId === 'jinx' && hud.jinxRocketMode) ||
               (hud.championId === 'vayne' && hud.vayneQEnhancedTimer > 0) ||
-              (!spec.isSignature && hud.genericQBuffTimer > 0)
+              (!spec.isSignature && hud.genericQBuffTimer > 0),
+            Boolean(spec.skills.Q.isPassive)
           )}
 
           {renderSkillBox(
+            'W',
             formatKeyCodeLabel(keybinds.skillW),
             spec.skills.W.name,
             spec.skills.W.shortDesc,
@@ -450,19 +495,25 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               : hud.championId === 'vayne'
               ? '3타'
               : undefined,
-            hud.championId === 'kogmaw' && hud.kogWActiveTimer > 0
+            hud.championId === 'kogmaw' && hud.kogWActiveTimer > 0,
+            Boolean(spec.skills.W.isPassive)
           )}
 
           {renderSkillBox(
+            'E',
             formatKeyCodeLabel(keybinds.skillE),
             spec.skills.E.name,
             spec.skills.E.shortDesc,
             hud.eCooldown,
             hud.eMaxCooldown,
-            spec.accentColor
+            spec.accentColor,
+            undefined,
+            false,
+            Boolean(spec.skills.E.isPassive)
           )}
 
           {renderSkillBox(
+            'R',
             formatKeyCodeLabel(keybinds.skillR),
             spec.skills.R.name,
             spec.skills.R.shortDesc,
@@ -477,12 +528,14 @@ export const BottomHud: React.FC<BottomHudProps> = ({
               ? `${hud.genericRBuffTimer.toFixed(1)}s`
               : undefined,
             (hud.championId === 'vayne' && hud.vayneRActiveTimer > 0) ||
-              (!spec.isSignature && hud.genericRBuffTimer > 0)
+              (!spec.isSignature && hud.genericRBuffTimer > 0),
+            Boolean(spec.skills.R.isPassive)
           )}
 
           <div style={{ width: 6 }} />
 
           {renderSkillBox(
+            'D',
             formatKeyCodeLabel(keybinds.spellD),
             SUMMONER_SPELLS.D.name,
             SUMMONER_SPELLS.D.shortDesc,
@@ -494,6 +547,7 @@ export const BottomHud: React.FC<BottomHudProps> = ({
           )}
 
           {renderSkillBox(
+            'F',
             formatKeyCodeLabel(keybinds.spellF),
             SUMMONER_SPELLS.F.name,
             SUMMONER_SPELLS.F.shortDesc,

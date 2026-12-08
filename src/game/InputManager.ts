@@ -27,6 +27,7 @@ export class InputManager {
   public attackMoveOnCursor = true;
 
   public isAttackMoveAiming = false;
+  public pendingSkillSlot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F' | null = null;
   public isTargetChampionsOnly = false;
   public isCenterCameraHeld = false;
   public pointerOverHud = false;
@@ -88,6 +89,12 @@ export class InputManager {
     }
 
     if (e.button === 0) {
+      if (this.pendingSkillSlot) {
+        const slot = this.pendingSkillSlot;
+        this.pendingSkillSlot = null;
+        this.callbacks.onSkillCast(slot, this.cursorWorldX, this.cursorWorldZ);
+        return;
+      }
       if (this.isAttackMoveAiming) {
         this.isAttackMoveAiming = false;
         this.callbacks.onAttackMoveOrder(this.cursorWorldX, this.cursorWorldZ);
@@ -98,6 +105,7 @@ export class InputManager {
     if (e.button === 2) {
       e.preventDefault();
       this.isAttackMoveAiming = false;
+      this.pendingSkillSlot = null;
       const hitUnit = this.pickUnitAtRay(e.clientX, e.clientY);
       if (hitUnit) {
         this.callbacks.onAttackTargetOrder(hitUnit);
@@ -140,6 +148,12 @@ export class InputManager {
     this.callbacks.onUnlockAudio();
     this.updateWorldCursor();
 
+    if (e.code === 'Escape') {
+      this.pendingSkillSlot = null;
+      this.isAttackMoveAiming = false;
+      return;
+    }
+
     if (e.code === this.keybinds.centerCamera) {
       e.preventDefault();
       this.isCenterCameraHeld = true;
@@ -164,6 +178,12 @@ export class InputManager {
   };
 
   private onKeyUp = (e: KeyboardEvent): void => {
+    if (e.code === 'Escape') {
+      this.pendingSkillSlot = null;
+      this.isAttackMoveAiming = false;
+      return;
+    }
+
     if (e.code === this.keybinds.centerCamera) {
       this.isCenterCameraHeld = false;
     }
@@ -182,15 +202,18 @@ export class InputManager {
 
   private handleActionCode(code: string): boolean {
     if (code === this.keybinds.attackMove) {
+      this.pendingSkillSlot = null;
       this.isAttackMoveAiming = true;
       return true;
     }
     if (code === this.keybinds.attackMoveClick) {
+      this.pendingSkillSlot = null;
       this.isAttackMoveAiming = false;
       this.callbacks.onAttackMoveOrder(this.cursorWorldX, this.cursorWorldZ);
       return true;
     }
     if (code === this.keybinds.stop) {
+      this.pendingSkillSlot = null;
       this.isAttackMoveAiming = false;
       this.callbacks.onStopOrder();
       return true;

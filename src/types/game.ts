@@ -292,6 +292,7 @@ export interface HudSnapshot {
   targetChampionsOnlyActive: boolean;
   cameraLocked: boolean;
   attackMoveTargeting: boolean;
+  pendingSkillSlot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F' | null;
   fps: number;
   telemetry: TelemetrySnapshot;
   mode: GameMode;

@@ -79,7 +79,19 @@ export class GameEngine {
     this.container = container;
     this.overlayCanvas = overlayCanvas;
     this.overlayCtx = overlayCanvas.getContext('2d')!;
-    this.settings = { ...initialSettings };
+    this.settings = {
+      ...initialSettings,
+      equippedItems: [...initialSettings.equippedItems],
+      enemyConfig: {
+        ...initialSettings.enemyConfig,
+        equippedItems: [...initialSettings.enemyConfig.equippedItems],
+      },
+      runes: {
+        ...initialSettings.runes,
+        secondary: [...initialSettings.runes.secondary],
+        shards: [...initialSettings.runes.shards] as GameSettings['runes']['shards'],
+      },
+    };
     this.onHudUpdate = onHudUpdate;
     this.challengeRecords = TelemetryTracker.loadChallengeRecords();
 
@@ -196,7 +208,43 @@ export class GameEngine {
 
   public pauseToReady(): void {
     this.gameState = 'ready';
+    this.input.pendingSkillSlot = null;
+    this.input.isAttackMoveAiming = false;
     this.applyModeSetup();
+    this.emitHudSnapshot();
+  }
+
+  public triggerSkillFromHud(slot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F'): void {
+    this.audio.unlock();
+    if (this.gameState !== 'playing') return;
+
+    const spec = getChampionSpec(this.player.championId);
+
+    // Passive skills cannot be manually cast
+    if (slot === 'W' && this.player.championId === 'vayne') return;
+
+    // Instant self-cast / toggle / buff skills fire immediately on click
+    const isInstant =
+      slot === 'D' ||
+      (this.player.championId === 'jinx' && slot === 'Q') ||
+      (this.player.championId === 'kogmaw' && slot === 'W') ||
+      (this.player.championId === 'vayne' && slot === 'R') ||
+      (!spec.isSignature && (slot === 'Q' || slot === 'R'));
+
+    if (isInstant) {
+      this.input.pendingSkillSlot = null;
+      this.combat.castSkill(slot, this.player.x, this.player.z);
+      this.emitHudSnapshot();
+      return;
+    }
+
+    // Directional / ground / targeted skills enter click-to-aim mode (toggle off if clicked again)
+    if (this.input.pendingSkillSlot === slot) {
+      this.input.pendingSkillSlot = null;
+    } else {
+      this.input.pendingSkillSlot = slot;
+      this.input.isAttackMoveAiming = false;
+    }
     this.emitHudSnapshot();
   }
 
@@ -688,21 +736,22 @@ export class GameEngine {
 
     // Update range ring & cursor aiming ring
     const eff = this.combat.getEffectiveStats();
+    const isAiming = this.input.isAttackMoveAiming || this.input.pendingSkillSlot !== null;
     this.vfx.updateRangeRing(
       this.player.x,
       this.player.z,
       eff.rangeWorld,
-      this.settings.alwaysShowRange || this.input.isAttackMoveAiming,
-      this.input.isAttackMoveAiming
+      this.settings.alwaysShowRange || isAiming,
+      isAiming
     );
     this.vfx.updateCursorRing(
       this.input.cursorWorldX,
       this.input.cursorWorldZ,
-      this.input.isAttackMoveAiming
+      isAiming
     );
 
     // Cursor styling (red outline when Target Champions Only is active)
-    this.renderer.domElement.style.cursor = this.input.isAttackMoveAiming
+    this.renderer.domElement.style.cursor = isAiming
       ? 'crosshair'
       : this.input.isTargetChampionsOnly
       ? 'cell'
@@ -1033,6 +1082,7 @@ export class GameEngine {
       targetChampionsOnlyActive: this.input.isTargetChampionsOnly,
       cameraLocked: this.cameraCtrl.locked,
       attackMoveTargeting: this.input.isAttackMoveAiming,
+      pendingSkillSlot: this.input.pendingSkillSlot,
       fps: this.currentFps,
       telemetry: tel,
       mode: this.settings.mode,

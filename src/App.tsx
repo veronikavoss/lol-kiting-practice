@@ -106,6 +106,8 @@ export function App() {
   const engineRef = useRef<GameEngine | null>(null);
 
   const [settings, setSettings] = useState<GameSettings>(loadInitialSettings);
+  const settingsRef = useRef<GameSettings>(settings);
+  settingsRef.current = settings;
   const [keybinds, setKeybinds] = useState<KeyBindings>(loadInitialKeybinds);
   const [keybindModalOpen, setKeybindModalOpen] = useState(false);
   const [shopTarget, setShopTarget] = useState<'player' | 'enemy' | null>(null);
@@ -147,18 +149,24 @@ export function App() {
     }
   }, [settings.showRhythmBar, hud?.championId]);
 
-  const handleUpdateSettings = useCallback((partial: Partial<GameSettings>) => {
-    setSettings((prev) => {
-      const next = { ...prev, ...partial };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore storage errors
-      }
-      engineRef.current?.updateSettings(partial);
-      return next;
-    });
+  const persistSettings = useCallback((next: GameSettings) => {
+    settingsRef.current = next;
+    setSettings(next);
+    try {
+      localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // ignore storage errors
+    }
   }, []);
+
+  const handleUpdateSettings = useCallback(
+    (partial: Partial<GameSettings>) => {
+      const next = { ...settingsRef.current, ...partial };
+      persistSettings(next);
+      engineRef.current?.updateSettings(partial);
+    },
+    [persistSettings]
+  );
 
   const handleUpdateEnemyConfig = useCallback(
     (nextEnemyConfig: EnemyCustomConfig) => {
@@ -192,135 +200,100 @@ export function App() {
     }
   }, []);
 
-  const handleEquipItem = useCallback((id: ItemId) => {
-    setSettings((prev) => {
-      if (prev.equippedItems.length >= 6) return prev;
+  const handleEquipItem = useCallback(
+    (id: ItemId) => {
+      const prev = settingsRef.current;
+      if (prev.equippedItems.length >= 6) return;
       const nextItems = [...prev.equippedItems, id];
-      const next = { ...prev, equippedItems: nextItems };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      engineRef.current?.equipItem(id);
-      return next;
-    });
-  }, []);
+      persistSettings({ ...prev, equippedItems: nextItems });
+      engineRef.current?.setEquippedItems(nextItems);
+    },
+    [persistSettings]
+  );
 
-  const handleRemoveItemAt = useCallback((index: number) => {
-    setSettings((prev) => {
+  const handleRemoveItemAt = useCallback(
+    (index: number) => {
+      const prev = settingsRef.current;
       const nextItems = prev.equippedItems.filter((_, i) => i !== index);
-      const next = { ...prev, equippedItems: nextItems };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      engineRef.current?.removeItemAt(index);
-      return next;
-    });
-  }, []);
+      persistSettings({ ...prev, equippedItems: nextItems });
+      engineRef.current?.setEquippedItems(nextItems);
+    },
+    [persistSettings]
+  );
 
-  const handleSetBoots = useCallback((bootsId: BootsId | null) => {
-    setSettings((prev) => {
-      const next = { ...prev, equippedBoots: bootsId };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+  const handleSetBoots = useCallback(
+    (bootsId: BootsId | null) => {
+      const prev = settingsRef.current;
+      persistSettings({ ...prev, equippedBoots: bootsId });
       engineRef.current?.setBoots(bootsId);
-      return next;
-    });
-  }, []);
+    },
+    [persistSettings]
+  );
 
-  const handleApplyBuildPreset = useCallback((boots: BootsId | null, items: ItemId[]) => {
-    const clamped = items.slice(0, 6);
-    setSettings((prev) => {
-      const next = { ...prev, equippedBoots: boots, equippedItems: clamped };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+  const handleApplyBuildPreset = useCallback(
+    (boots: BootsId | null, items: ItemId[]) => {
+      const prev = settingsRef.current;
+      const clamped = items.slice(0, 6);
+      persistSettings({ ...prev, equippedBoots: boots, equippedItems: clamped });
       engineRef.current?.applyBuildPreset(boots, clamped);
-      return next;
-    });
-  }, []);
+    },
+    [persistSettings]
+  );
 
   // Enemy Shop Handlers
   const handleEquipEnemyItem = useCallback(
     (id: ItemId) => {
-      setSettings((prev) => {
-        if (prev.enemyConfig.equippedItems.length >= 6) return prev;
-        const nextEnemyConfig: EnemyCustomConfig = {
-          ...prev.enemyConfig,
-          equippedItems: [...prev.enemyConfig.equippedItems, id],
-        };
-        const next = { ...prev, enemyConfig: nextEnemyConfig };
-        try {
-          localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore
-        }
-        engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
-        return next;
-      });
+      const prev = settingsRef.current;
+      if (prev.enemyConfig.equippedItems.length >= 6) return;
+      const nextEnemyConfig: EnemyCustomConfig = {
+        ...prev.enemyConfig,
+        equippedItems: [...prev.enemyConfig.equippedItems, id],
+      };
+      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
+      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
     },
-    []
+    [persistSettings]
   );
 
-  const handleRemoveEnemyItemAt = useCallback((index: number) => {
-    setSettings((prev) => {
+  const handleRemoveEnemyItemAt = useCallback(
+    (index: number) => {
+      const prev = settingsRef.current;
       const nextEnemyConfig: EnemyCustomConfig = {
         ...prev.enemyConfig,
         equippedItems: prev.enemyConfig.equippedItems.filter((_, i) => i !== index),
       };
-      const next = { ...prev, enemyConfig: nextEnemyConfig };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
       engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
-      return next;
-    });
-  }, []);
+    },
+    [persistSettings]
+  );
 
-  const handleSetEnemyBoots = useCallback((bootsId: BootsId | null) => {
-    setSettings((prev) => {
+  const handleSetEnemyBoots = useCallback(
+    (bootsId: BootsId | null) => {
+      const prev = settingsRef.current;
       const nextEnemyConfig: EnemyCustomConfig = {
         ...prev.enemyConfig,
         equippedBoots: bootsId,
       };
-      const next = { ...prev, enemyConfig: nextEnemyConfig };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
       engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
-      return next;
-    });
-  }, []);
+    },
+    [persistSettings]
+  );
 
-  const handleApplyEnemyPreset = useCallback((boots: BootsId | null, items: ItemId[]) => {
-    setSettings((prev) => {
+  const handleApplyEnemyPreset = useCallback(
+    (boots: BootsId | null, items: ItemId[]) => {
+      const prev = settingsRef.current;
       const nextEnemyConfig: EnemyCustomConfig = {
         ...prev.enemyConfig,
         equippedBoots: boots,
         equippedItems: items.slice(0, 6),
       };
-      const next = { ...prev, enemyConfig: nextEnemyConfig };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
       engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
-      return next;
-    });
-  }, []);
+    },
+    [persistSettings]
+  );
 
   const handleSelectChampionFromDb = useCallback(
     (cid: ChampionId) => {
@@ -328,7 +301,7 @@ export function App() {
         const spec = getChampionSpec(cid);
         const inferred = inferEnemyArchetype(spec);
         handleUpdateEnemyConfig({
-          ...settings.enemyConfig,
+          ...settingsRef.current.enemyConfig,
           enabled: true,
           championId: cid,
           archetype: inferred,
@@ -337,43 +310,32 @@ export function App() {
         handleUpdateSettings({ championId: cid });
       }
     },
-    [champPickerTarget, handleUpdateEnemyConfig, handleUpdateSettings, settings.enemyConfig]
+    [champPickerTarget, handleUpdateEnemyConfig, handleUpdateSettings]
   );
 
-  const handleChangeRunes = useCallback((runes: RuneConfig) => {
-    setSettings((prev) => {
-      const next = { ...prev, runes };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
+  const handleChangeRunes = useCallback(
+    (runes: RuneConfig) => {
+      const prev = settingsRef.current;
+      persistSettings({ ...prev, runes });
       engineRef.current?.updateRunes(runes);
-      return next;
-    });
-  }, []);
+    },
+    [persistSettings]
+  );
 
   const handleToggleGuinsoo = useCallback(() => {
-    setSettings((prev) => {
-      const idx = prev.equippedItems.indexOf('guinsoo');
-      let nextItems: ItemId[];
-      if (idx >= 0) {
-        nextItems = prev.equippedItems.filter((_, i) => i !== idx);
-      } else if (prev.equippedItems.length < 6) {
-        nextItems = [...prev.equippedItems, 'guinsoo'];
-      } else {
-        return prev;
-      }
-      const next = { ...prev, equippedItems: nextItems };
-      try {
-        localStorage.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(next));
-      } catch {
-        // ignore
-      }
-      engineRef.current?.setEquippedItems(nextItems);
-      return next;
-    });
-  }, []);
+    const prev = settingsRef.current;
+    const idx = prev.equippedItems.indexOf('guinsoo');
+    let nextItems: ItemId[];
+    if (idx >= 0) {
+      nextItems = prev.equippedItems.filter((_, i) => i !== idx);
+    } else if (prev.equippedItems.length < 6) {
+      nextItems = [...prev.equippedItems, 'guinsoo'];
+    } else {
+      return;
+    }
+    persistSettings({ ...prev, equippedItems: nextItems });
+    engineRef.current?.setEquippedItems(nextItems);
+  }, [persistSettings]);
 
   const isEnemyShop = shopTarget === 'enemy';
 
@@ -466,6 +428,7 @@ export function App() {
           onOpenRunes={() => setRuneModalOpen(true)}
           onRemoveItemAt={handleRemoveItemAt}
           onClearBoots={() => handleSetBoots(null)}
+          onCastSkill={(slot) => engineRef.current?.triggerSkillFromHud(slot)}
           onToggleFullscreen={handleToggleFullscreen}
         />
       )}
