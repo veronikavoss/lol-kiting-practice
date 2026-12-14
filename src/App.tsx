@@ -468,7 +468,6 @@ export function App() {
           onToggleTargetChampOnly={() => engineRef.current?.toggleTargetChampionsOnly()}
           onOpenKeybinds={() => setKeybindModalOpen(true)}
           onOpenShop={() => setShopTarget('player')}
-          onOpenRunes={() => setRuneTarget('player')}
           onRemoveItemAt={handleRemoveItemAt}
           onClearBoots={() => handleSetBoots(null)}
           onCastSkill={(slot) => engineRef.current?.triggerSkillFromHud(slot)}
@@ -483,7 +482,6 @@ export function App() {
         onChange={handleUpdateEnemyConfig}
         onOpenChampionPicker={() => setChampPickerTarget('enemy')}
         onOpenEnemyShop={() => setShopTarget('enemy')}
-        onOpenEnemyRunes={() => setRuneTarget('enemy')}
         onClose={() => setEnemyConfigOpen(false)}
       />
 

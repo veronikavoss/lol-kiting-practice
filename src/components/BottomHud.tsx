@@ -6,7 +6,6 @@ import {
   Lock,
   Maximize2,
   ShoppingBag,
-  Sparkles,
   Unlock,
   Volume2,
   VolumeX,
@@ -24,7 +23,6 @@ interface BottomHudProps {
   onToggleTargetChampOnly: () => void;
   onOpenKeybinds: () => void;
   onOpenShop: () => void;
-  onOpenRunes: () => void;
   onRemoveItemAt: (index: number) => void;
   onClearBoots: () => void;
   onCastSkill: (slot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F') => void;
@@ -40,7 +38,6 @@ export const BottomHud: React.FC<BottomHudProps> = ({
   onToggleTargetChampOnly,
   onOpenKeybinds,
   onOpenShop,
-  onOpenRunes,
   onRemoveItemAt,
   onClearBoots,
   onCastSkill,
@@ -721,46 +718,25 @@ export const BottomHud: React.FC<BottomHudProps> = ({
           })()}
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
-          <button
-            onClick={onOpenShop}
-            className="hex-btn hex-btn-gold-active"
-            style={{
-              padding: '3px 6px',
-              borderRadius: 4,
-              fontSize: 10,
-              fontWeight: 800,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 3,
-              whiteSpace: 'nowrap',
-            }}
-          >
-            <ShoppingBag size={11} />
-            상점
-          </button>
-          <button
-            onClick={onOpenRunes}
-            className="hex-btn"
-            style={{
-              padding: '3px 6px',
-              borderRadius: 4,
-              fontSize: 10,
-              fontWeight: 800,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 3,
-              whiteSpace: 'nowrap',
-              borderColor: 'rgba(242, 201, 76, 0.55)',
-              color: '#f2c94c',
-            }}
-          >
-            <Sparkles size={11} />
-            룬
-          </button>
-        </div>
+        <button
+          onClick={onOpenShop}
+          className="hex-btn hex-btn-gold-active"
+          style={{
+            width: '100%',
+            padding: '4px 6px',
+            borderRadius: 4,
+            fontSize: 10,
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          <ShoppingBag size={11} />
+          아이템 상점
+        </button>
       </div>
 
       {/* Divider */}
