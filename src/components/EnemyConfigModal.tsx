@@ -1,7 +1,8 @@
 import React from 'react';
-import { Footprints, Package, Shield, ShoppingBag, Trash2, Users, X } from 'lucide-react';
+import { Footprints, Package, Shield, ShoppingBag, Sparkles, Trash2, Users, X } from 'lucide-react';
 import { getBootsSpec, getChampionSpec, getItemSpec } from '../data/lolDb';
-import { computeEnemyStats } from '../game/statCalculator';
+import { KEYSTONE_RUNES } from '../game/constants';
+import { computeEnemyStats, computeRuneBonuses } from '../game/statCalculator';
 import { BootsId, EnemyArchetype, EnemyCustomConfig, ItemId } from '../types/game';
 
 interface EnemyConfigModalProps {
@@ -10,6 +11,7 @@ interface EnemyConfigModalProps {
   onChange: (next: EnemyCustomConfig) => void;
   onOpenChampionPicker: () => void;
   onOpenEnemyShop: () => void;
+  onOpenEnemyRunes: () => void;
   onClose: () => void;
 }
 
@@ -47,12 +49,21 @@ export const EnemyConfigModal: React.FC<EnemyConfigModalProps> = ({
   onChange,
   onOpenChampionPicker,
   onOpenEnemyShop,
+  onOpenEnemyRunes,
   onClose,
 }) => {
   if (!open) return null;
 
   const spec = getChampionSpec(config.championId);
-  const stats = computeEnemyStats(spec, config.level, config.equippedBoots, config.equippedItems);
+  const stats = computeEnemyStats(
+    spec,
+    config.level,
+    config.equippedBoots,
+    config.equippedItems,
+    config.runes
+  );
+  const runeBonus = computeRuneBonuses(config.runes);
+  const keystoneSpec = KEYSTONE_RUNES.find((k) => k.id === config.runes?.keystone);
   const activeBoot = config.equippedBoots ? getBootsSpec(config.equippedBoots) : null;
 
   return (
@@ -267,6 +278,57 @@ export const EnemyConfigModal: React.FC<EnemyConfigModalProps> = ({
               );
             })}
           </div>
+        </div>
+
+        {/* Enemy Runes Section */}
+        <div
+          style={{
+            padding: '10px 14px',
+            borderRadius: 9,
+            background: 'rgba(1, 10, 19, 0.72)',
+            border: '1px solid rgba(242, 201, 76, 0.3)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 10,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div>
+            <div style={{ fontSize: 12, fontWeight: 800, color: '#f2c94c', display: 'flex', alignItems: 'center', gap: 5 }}>
+              <Sparkles size={13} />
+              적 챔피언 룬: {keystoneSpec?.name ?? '집중 공격'}
+            </div>
+            <div style={{ fontSize: 10, color: '#9aa8b8', marginTop: 3 }}>
+              {[
+                runeBonus.ad > 0 ? `AD +${runeBonus.ad}` : null,
+                runeBonus.asPct > 0 ? `공속 +${runeBonus.asPct}%` : null,
+                runeBonus.bonusHp > 0 ? `체력 +${runeBonus.bonusHp}` : null,
+                runeBonus.msPct > 0 ? `이속 +${runeBonus.msPct}%` : null,
+                runeBonus.lifestealPct > 0 ? `흡혈 +${runeBonus.lifestealPct}%` : null,
+                runeBonus.abilityHaste > 0 ? `가속 +${runeBonus.abilityHaste}` : null,
+                runeBonus.tenacityPct > 0 ? `강인함 +${runeBonus.tenacityPct}%` : null,
+              ]
+                .filter(Boolean)
+                .join(' · ') || '핵심 룬 전투 효과 실시간 적용'}
+            </div>
+          </div>
+          <button
+            onClick={onOpenEnemyRunes}
+            className="hex-btn hex-btn-gold-active"
+            style={{
+              padding: '6px 12px',
+              borderRadius: 7,
+              fontSize: 11,
+              fontWeight: 800,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <Sparkles size={13} />
+            적 룬 설정
+          </button>
         </div>
 
         {/* Enemy Items (6 + 1 Boots) */}

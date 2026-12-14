@@ -13,12 +13,19 @@ import { RuneConfig, SecondaryRuneId } from '../types/game';
 
 interface RuneModalProps {
   open: boolean;
+  title?: string;
   runes: RuneConfig;
   onChangeRunes: (next: RuneConfig) => void;
   onClose: () => void;
 }
 
-export const RuneModal: React.FC<RuneModalProps> = ({ open, runes, onChangeRunes, onClose }) => {
+export const RuneModal: React.FC<RuneModalProps> = ({
+  open,
+  title = '룬 시뮬레이터 (실시간 전투 반영)',
+  runes,
+  onChangeRunes,
+  onClose,
+}) => {
   if (!open) return null;
 
   const summary = computeRuneBonuses(runes);
@@ -45,7 +52,7 @@ export const RuneModal: React.FC<RuneModalProps> = ({ open, runes, onChangeRunes
       style={{
         position: 'absolute',
         inset: 0,
-        zIndex: 55,
+        zIndex: 63,
         background: 'rgba(2, 6, 12, 0.8)',
         backdropFilter: 'blur(6px)',
         display: 'flex',
@@ -78,7 +85,7 @@ export const RuneModal: React.FC<RuneModalProps> = ({ open, runes, onChangeRunes
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <Sparkles size={18} color="#f2c94c" />
-            <span style={{ fontSize: 16, fontWeight: 800 }}>룬 시뮬레이터 (실시간 전투 반영)</span>
+            <span style={{ fontSize: 16, fontWeight: 800 }}>{title}</span>
           </div>
           <button onClick={onClose} className="hex-btn" style={{ padding: 4, borderRadius: 6, display: 'flex' }}>
             <X size={16} />

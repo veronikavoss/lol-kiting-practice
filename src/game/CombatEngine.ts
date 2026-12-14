@@ -1,5 +1,5 @@
 import { getChampionSpec } from '../data/lolDb';
-import { BootsId, CancelRating, ChampionSpec, GameSettings, ItemId, RuneConfig } from '../types/game';
+import { BootsId, CancelRating, ChampionSpec, GameSettings, ItemId } from '../types/game';
 import { ARENA_HALF_SIZE, LOL_SCALE, SUMMONER_SPELLS } from './constants';
 import { AudioEngine } from './AudioEngine';
 import { PlayerEntity, SimUnit } from './entities';
@@ -7,10 +7,15 @@ import {
   computeChampionStatsAtLevel,
   computeFullItemTotals,
   computeResistanceMultiplier,
+  computeRuneBonuses,
   FullItemTotals,
+  RuneBonusTotals,
 } from './statCalculator';
 import { TelemetryTracker } from './TelemetryTracker';
 import { VfxManager } from './VfxManager';
+
+export { computeRuneBonuses };
+export type { RuneBonusTotals };
 
 export interface AttackTimings {
   period: number;
@@ -41,75 +46,6 @@ export function rateCancelDelay(delayMs: number, periodMs: number): CancelRating
 }
 
 export type ItemBonusTotals = FullItemTotals;
-
-export interface RuneBonusTotals {
-  ad: number;
-  asPct: number;
-  msPct: number;
-  lifestealPct: number;
-  bonusHp: number;
-  abilityHaste: number;
-  tenacityPct: number;
-  slowResistPct: number;
-  hasCelerity: boolean;
-  hasNimbus: boolean;
-  hasTasteOfBlood: boolean;
-}
-
-export function computeRuneBonuses(runes: RuneConfig): RuneBonusTotals {
-  const out: RuneBonusTotals = {
-    ad: 0,
-    asPct: 0,
-    msPct: 0,
-    lifestealPct: 0,
-    bonusHp: 0,
-    abilityHaste: 0,
-    tenacityPct: 0,
-    slowResistPct: 0,
-    hasCelerity: false,
-    hasNimbus: false,
-    hasTasteOfBlood: false,
-  };
-
-  if (runes.legend === 'alacrity') out.asPct += 18;
-  else if (runes.legend === 'bloodline') {
-    out.lifestealPct += 6;
-    out.bonusHp += 85;
-  } else if (runes.legend === 'haste') {
-    out.abilityHaste += 15;
-  }
-
-  for (const sec of runes.secondary) {
-    if (sec === 'nimbus_cloak') out.hasNimbus = true;
-    else if (sec === 'celerity') {
-      out.hasCelerity = true;
-      out.msPct += 3;
-    } else if (sec === 'gathering_storm') {
-      out.ad += 28;
-    } else if (sec === 'taste_of_blood') {
-      out.hasTasteOfBlood = true;
-    }
-  }
-
-  const [s1, s2, s3] = runes.shards;
-  if (s1 === 'as') out.asPct += 10;
-  else if (s1 === 'ad') out.ad += 9;
-  else if (s1 === 'ah') out.abilityHaste += 8;
-
-  if (s2 === 'ms') out.msPct += 2.5;
-  else if (s2 === 'ad') out.ad += 9;
-  else if (s2 === 'hp_flat') out.bonusHp += 65;
-
-  if (s3 === 'hp_scale') out.bonusHp += 100;
-  else if (s3 === 'tenacity') {
-    out.tenacityPct += 10;
-    out.slowResistPct += 10;
-  } else if (s3 === 'hp_flat') {
-    out.bonusHp += 65;
-  }
-
-  return out;
-}
 
 export function computeItemBonuses(
   itemIds: ItemId[],

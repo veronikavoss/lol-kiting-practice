@@ -105,6 +105,7 @@ export interface EnemyCustomConfig {
   level: number;
   equippedBoots: BootsId | null;
   equippedItems: ItemId[];
+  runes: RuneConfig;
 }
 
 export interface KeyBindings {

@@ -1,5 +1,5 @@
 import { getBootsSpec, getItemSpec } from '../data/lolDb';
-import { BootsId, ChampionSpec, ItemId } from '../types/game';
+import { BootsId, ChampionSpec, ItemId, RuneConfig } from '../types/game';
 
 /**
  * LoL 공식 레벨 성장 계수 (Lv 1 ~ 18)
@@ -189,6 +189,76 @@ export function computeResistanceMultiplier(
   return 2 - 100 / (100 - eff);
 }
 
+export interface RuneBonusTotals {
+  ad: number;
+  asPct: number;
+  msPct: number;
+  lifestealPct: number;
+  bonusHp: number;
+  abilityHaste: number;
+  tenacityPct: number;
+  slowResistPct: number;
+  hasCelerity: boolean;
+  hasNimbus: boolean;
+  hasTasteOfBlood: boolean;
+}
+
+export function computeRuneBonuses(runes?: RuneConfig | null): RuneBonusTotals {
+  const out: RuneBonusTotals = {
+    ad: 0,
+    asPct: 0,
+    msPct: 0,
+    lifestealPct: 0,
+    bonusHp: 0,
+    abilityHaste: 0,
+    tenacityPct: 0,
+    slowResistPct: 0,
+    hasCelerity: false,
+    hasNimbus: false,
+    hasTasteOfBlood: false,
+  };
+  if (!runes) return out;
+
+  if (runes.legend === 'alacrity') out.asPct += 18;
+  else if (runes.legend === 'bloodline') {
+    out.lifestealPct += 6;
+    out.bonusHp += 85;
+  } else if (runes.legend === 'haste') {
+    out.abilityHaste += 15;
+  }
+
+  for (const sec of runes.secondary || []) {
+    if (sec === 'nimbus_cloak') out.hasNimbus = true;
+    else if (sec === 'celerity') {
+      out.hasCelerity = true;
+      out.msPct += 3;
+    } else if (sec === 'gathering_storm') {
+      out.ad += 28;
+    } else if (sec === 'taste_of_blood') {
+      out.hasTasteOfBlood = true;
+    }
+  }
+
+  const [s1, s2, s3] = runes.shards || [];
+  if (s1 === 'as') out.asPct += 10;
+  else if (s1 === 'ad') out.ad += 9;
+  else if (s1 === 'ah') out.abilityHaste += 8;
+
+  if (s2 === 'ms') out.msPct += 2.5;
+  else if (s2 === 'ad') out.ad += 9;
+  else if (s2 === 'hp_flat') out.bonusHp += 65;
+
+  if (s3 === 'hp_scale') out.bonusHp += 100;
+  else if (s3 === 'tenacity') {
+    out.tenacityPct += 10;
+    out.slowResistPct += 10;
+  } else if (s3 === 'hp_flat') {
+    out.bonusHp += 65;
+  }
+
+  return out;
+}
+
 export interface EnemyComputedStats {
   maxHp: number;
   ad: number;
@@ -199,22 +269,28 @@ export interface EnemyComputedStats {
   ms: number;
   rangeLol: number;
   critPct: number;
+  lifestealPct: number;
+  tenacityPct: number;
+  slowResistPct: number;
+  abilityHaste: number;
 }
 
 export function computeEnemyStats(
   spec: ChampionSpec,
   level: number,
   bootsId: BootsId | null,
-  itemIds: ItemId[]
+  itemIds: ItemId[],
+  runes?: RuneConfig | null
 ): EnemyComputedStats {
   const base = computeChampionStatsAtLevel(spec, level);
   const items = computeFullItemTotals(itemIds, bootsId);
-  const totalBonusAsPct = base.levelBonusAsPct + items.asPct;
-  const as = Math.max(0.55, Math.min(4.0, base.baseAs + base.asRatio * (totalBonusAsPct / 100)));
-  const ms = Math.round((base.ms + items.msFlat) * (1 + items.msPct / 100));
+  const rune = computeRuneBonuses(runes);
+  const totalBonusAsPct = base.levelBonusAsPct + items.asPct + rune.asPct;
+  const as = Math.max(0.55, Math.min(4.5, base.baseAs + base.asRatio * (totalBonusAsPct / 100)));
+  const ms = Math.round((base.ms + items.msFlat) * (1 + (items.msPct + rune.msPct) / 100));
   return {
-    maxHp: Math.round(base.maxHp + items.hp),
-    ad: Math.round(base.ad + items.ad),
+    maxHp: Math.round(base.maxHp + items.hp + rune.bonusHp),
+    ad: Math.round(base.ad + items.ad + rune.ad),
     ap: Math.round(items.ap),
     armor: Math.round(base.armor + items.armor),
     mr: Math.round(base.mr + items.mr),
@@ -222,5 +298,9 @@ export function computeEnemyStats(
     ms,
     rangeLol: base.rangeLol,
     critPct: items.critPct,
+    lifestealPct: items.lifestealPct + rune.lifestealPct,
+    tenacityPct: Math.min(60, items.tenacityPct + rune.tenacityPct),
+    slowResistPct: Math.min(60, items.slowResistPct + rune.slowResistPct),
+    abilityHaste: items.abilityHaste + rune.abilityHaste,
   };
 }

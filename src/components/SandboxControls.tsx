@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import {
+  Ban,
   ChevronLeft,
   ChevronRight,
   Flame,
@@ -12,12 +13,11 @@ import {
   Sparkles,
   Swords,
   Trophy,
-  Users,
 } from 'lucide-react';
-import { getChampionSpec, getLolDbStatus } from '../data/lolDb';
-import { CHAMPION_SPECS, KEYSTONE_RUNES } from '../game/constants';
+import { getChampionSpec } from '../data/lolDb';
+import { KEYSTONE_RUNES } from '../game/constants';
 import { computeEnemyStats } from '../game/statCalculator';
-import { ChampionId, GameRunState, GameSettings, ItemId } from '../types/game';
+import { GameRunState, GameSettings, ItemId } from '../types/game';
 
 interface SandboxControlsProps {
   settings: GameSettings;
@@ -28,7 +28,9 @@ interface SandboxControlsProps {
   onResetCooldowns: () => void;
   onOpenShop: () => void;
   onOpenRunes: () => void;
+  onOpenEnemyRunes: () => void;
   onOpenPlayerPicker: () => void;
+  onOpenEnemyPicker: () => void;
   onOpenEnemyConfig: () => void;
   onToggleGuinsoo: () => void;
 }
@@ -42,7 +44,9 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
   onResetCooldowns,
   onOpenShop,
   onOpenRunes,
+  onOpenEnemyRunes,
   onOpenPlayerPicker,
+  onOpenEnemyPicker,
   onOpenEnemyConfig,
   onToggleGuinsoo,
 }) => {
@@ -54,9 +58,13 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
     enemySpec,
     settings.enemyConfig.level,
     settings.enemyConfig.equippedBoots,
-    settings.enemyConfig.equippedItems
+    settings.enemyConfig.equippedItems,
+    settings.enemyConfig.runes
   );
-  const dbStatus = getLolDbStatus();
+  const playerKeystoneName =
+    KEYSTONE_RUNES.find((k) => k.id === settings.runes.keystone)?.name ?? '치명적 속도';
+  const enemyKeystoneName =
+    KEYSTONE_RUNES.find((k) => k.id === settings.enemyConfig.runes?.keystone)?.name ?? '집중 공격';
 
   if (collapsed) {
     return (
@@ -100,7 +108,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         top: 14,
         left: 14,
         zIndex: 25,
-        width: 278,
+        width: 280,
         maxHeight: 'calc(100vh - 30px)',
         overflowY: 'auto',
         borderRadius: 10,
@@ -219,7 +227,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         </div>
       </div>
 
-      {/* Player Champion Picker (3 Signature + Full DB Picker) */}
+      {/* Unified Champion Selection (Left: My Champion | Right: Enemy Champion) */}
       <div>
         <div
           style={{
@@ -227,59 +235,192 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
             justifyContent: 'space-between',
             alignItems: 'center',
             fontSize: 11,
-            color: '#9aa8b8',
+            color: '#c8aa6e',
+            fontWeight: 800,
             marginBottom: 5,
           }}
         >
-          <span>내 챔피언</span>
-          <strong style={{ color: playerSpec.accentColor }}>
-            {playerSpec.name} {!playerSpec.isSignature ? '(DB)' : ''}
-          </strong>
+          <span>챔피언 선택</span>
+          <span style={{ fontSize: 10, color: '#8e9bae', fontWeight: 500 }}>초상화 클릭</span>
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 4 }}>
-          {(['jinx', 'kogmaw', 'vayne'] as ChampionId[]).map((cid) => {
-            const c = CHAMPION_SPECS[cid];
-            const active = settings.championId === cid;
-            return (
-              <button
-                key={cid}
-                onClick={() => onUpdateSettings({ championId: cid })}
-                className={`hex-btn ${active ? 'hex-btn-gold-active' : ''}`}
+
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
+          {/* Left: My Champion Portrait Button */}
+          <button
+            onClick={onOpenPlayerPicker}
+            className="hex-btn"
+            title={`내 챔피언 변경 (현재: ${playerSpec.name})`}
+            style={{
+              padding: '8px 6px',
+              borderRadius: 8,
+              borderColor: 'rgba(10, 200, 185, 0.55)',
+              background: 'rgba(10, 200, 185, 0.08)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
+            <span style={{ fontSize: 10, fontWeight: 800, color: '#0ac8b9' }}>내 챔피언</span>
+            <div
+              style={{
+                position: 'relative',
+                width: 52,
+                height: 52,
+                borderRadius: 10,
+                overflow: 'hidden',
+                border: `2px solid ${playerSpec.accentColor}`,
+                background: '#0b1628',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {playerSpec.iconUrl ? (
+                <img
+                  src={playerSpec.iconUrl}
+                  alt={playerSpec.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                <span style={{ fontSize: 13, fontWeight: 800, color: playerSpec.accentColor }}>
+                  {playerSpec.name.slice(0, 3)}
+                </span>
+              )}
+              <span
                 style={{
-                  padding: '5px 4px',
-                  borderRadius: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  borderColor: active ? c.accentColor : undefined,
+                  position: 'absolute',
+                  bottom: 0,
+                  right: 0,
+                  padding: '0 4px',
+                  fontSize: 9,
+                  fontWeight: 800,
+                  background: 'rgba(4, 10, 18, 0.88)',
+                  color: '#f2c94c',
+                  borderTopLeftRadius: 4,
                 }}
-                title={c.roleTag}
               >
-                {c.name}
-              </button>
-            );
-          })}
+                Lv.{settings.playerLevel}
+              </span>
+            </div>
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 800,
+                color: '#f0e6d2',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {playerSpec.name}
+            </span>
+          </button>
+
+          {/* Right: Enemy Champion Portrait Button */}
+          <button
+            onClick={settings.mode === 'sandbox' ? onOpenEnemyPicker : undefined}
+            disabled={settings.mode !== 'sandbox'}
+            className="hex-btn"
+            title={
+              settings.mode === 'sandbox'
+                ? settings.enemyConfig.enabled
+                  ? `적 챔피언 변경 (현재: ${enemySpec.name})`
+                  : '적 챔피언 선택 또는 없음 유지'
+                : '챌린지 모드에서는 웨이브 적 AI가 자동 출현합니다'
+            }
+            style={{
+              padding: '8px 6px',
+              borderRadius: 8,
+              borderColor:
+                settings.mode === 'sandbox' && settings.enemyConfig.enabled
+                  ? 'rgba(232, 64, 87, 0.6)'
+                  : 'rgba(200, 170, 110, 0.28)',
+              background:
+                settings.mode === 'sandbox' && settings.enemyConfig.enabled
+                  ? 'rgba(232, 64, 87, 0.09)'
+                  : 'rgba(15, 22, 36, 0.5)',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 5,
+              opacity: settings.mode === 'sandbox' ? 1 : 0.72,
+              cursor: settings.mode === 'sandbox' ? 'pointer' : 'default',
+            }}
+          >
+            <span style={{ fontSize: 10, fontWeight: 800, color: '#ff7b89' }}>적 챔피언</span>
+            <div
+              style={{
+                position: 'relative',
+                width: 52,
+                height: 52,
+                borderRadius: 10,
+                overflow: 'hidden',
+                border:
+                  settings.mode === 'sandbox' && settings.enemyConfig.enabled
+                    ? '2px solid #e84057'
+                    : '2px dashed rgba(200, 170, 110, 0.45)',
+                background: '#180c12',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+              }}
+            >
+              {settings.mode !== 'sandbox' ? (
+                <Shield size={22} color="#f2c94c" />
+              ) : !settings.enemyConfig.enabled ? (
+                <Ban size={22} color="#8e9bae" />
+              ) : enemySpec.iconUrl ? (
+                <img
+                  src={enemySpec.iconUrl}
+                  alt={enemySpec.name}
+                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                />
+              ) : (
+                <span style={{ fontSize: 13, fontWeight: 800, color: '#ff7b89' }}>
+                  {enemySpec.name.slice(0, 3)}
+                </span>
+              )}
+              {settings.mode === 'sandbox' && settings.enemyConfig.enabled && (
+                <span
+                  style={{
+                    position: 'absolute',
+                    bottom: 0,
+                    right: 0,
+                    padding: '0 4px',
+                    fontSize: 9,
+                    fontWeight: 800,
+                    background: 'rgba(4, 10, 18, 0.88)',
+                    color: '#ff7b89',
+                    borderTopLeftRadius: 4,
+                  }}
+                >
+                  Lv.{settings.enemyConfig.level}
+                </span>
+              )}
+            </div>
+            <span
+              style={{
+                fontSize: 12,
+                fontWeight: 800,
+                color:
+                  settings.mode === 'sandbox' && !settings.enemyConfig.enabled ? '#8e9bae' : '#f0e6d2',
+                maxWidth: '100%',
+                overflow: 'hidden',
+                textOverflow: 'ellipsis',
+                whiteSpace: 'nowrap',
+              }}
+            >
+              {settings.mode !== 'sandbox'
+                ? '웨이브 AI'
+                : settings.enemyConfig.enabled
+                ? enemySpec.name
+                : '챔피언 없음'}
+            </span>
+          </button>
         </div>
-        <button
-          onClick={onOpenPlayerPicker}
-          className="hex-btn"
-          style={{
-            width: '100%',
-            marginTop: 5,
-            padding: '5px 8px',
-            borderRadius: 6,
-            fontSize: 11,
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 5,
-            borderColor: !playerSpec.isSignature ? '#0ac8b9' : 'rgba(200, 170, 110, 0.35)',
-            color: !playerSpec.isSignature ? '#0ac8b9' : '#f0e6d2',
-          }}
-        >
-          <Users size={12} />
-          전체 챔피언 DB 선택 ({dbStatus.championCount}명)
-        </button>
+
         <div style={{ fontSize: 10, color: '#8e9bae', marginTop: 4 }}>{playerSpec.roleTag}</div>
       </div>
 
@@ -319,7 +460,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         </div>
       </div>
 
-      {/* Quick Item Shop, Guinsoo Shortcut & Rune Simulator */}
+      {/* Player Quick Item Shop, Guinsoo Shortcut & Rune Simulator */}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
           <button
@@ -376,12 +517,176 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
           }}
         >
           <Sparkles size={12} />
-          룬 설정: {KEYSTONE_RUNES.find((k) => k.id === settings.runes.keystone)?.name ?? '치명적 속도'}
+          내 룬: {playerKeystoneName}
         </button>
       </div>
 
+      {/* Sandbox Enemy Details (Level · Items · Runes) & Extra Spawns */}
+      {settings.mode === 'sandbox' && (
+        <div
+          style={{
+            borderTop: '1px solid rgba(200, 170, 110, 0.2)',
+            paddingTop: 8,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 6,
+          }}
+        >
+          <div style={{ fontSize: 11, color: '#ff7b89', fontWeight: 700 }}>
+            적 챔피언 상세 (레벨 · 아이템 · 룬)
+          </div>
+
+          {settings.enemyConfig.enabled ? (
+            <>
+              <div
+                style={{
+                  fontSize: 10,
+                  color: '#b4c0cf',
+                  padding: '5px 8px',
+                  borderRadius: 6,
+                  background: 'rgba(232, 64, 87, 0.08)',
+                  border: '1px solid rgba(232, 64, 87, 0.3)',
+                }}
+              >
+                <strong style={{ color: '#f0e6d2' }}>
+                  Lv.{settings.enemyConfig.level} {enemySpec.name}
+                </strong>{' '}
+                · HP {enemyStats.maxHp} · 방 {enemyStats.armor} · 템{' '}
+                {settings.enemyConfig.equippedItems.length}/6
+              </div>
+
+              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+                <button
+                  onClick={onOpenEnemyConfig}
+                  className="hex-btn"
+                  style={{
+                    padding: '6px 6px',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    borderColor: 'rgba(232, 64, 87, 0.5)',
+                    color: '#ff9ca6',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <Shield size={12} />
+                  적 레벨·템·AI
+                </button>
+                <button
+                  onClick={onOpenEnemyRunes}
+                  className="hex-btn"
+                  style={{
+                    padding: '6px 6px',
+                    borderRadius: 6,
+                    fontSize: 11,
+                    fontWeight: 700,
+                    borderColor: 'rgba(242, 201, 76, 0.5)',
+                    color: '#f2c94c',
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    gap: 4,
+                  }}
+                >
+                  <Sparkles size={12} />
+                  적 룬: {enemyKeystoneName.slice(0, 4)}
+                </button>
+              </div>
+            </>
+          ) : (
+            <div
+              style={{
+                fontSize: 10,
+                color: '#8e9bae',
+                padding: '7px 9px',
+                borderRadius: 6,
+                background: 'rgba(1, 10, 19, 0.55)',
+                border: '1px dashed rgba(200, 170, 110, 0.25)',
+                textAlign: 'center',
+              }}
+            >
+              적 챔피언 없음 (자유 연습 중) — 위 적 초상화를 클릭해 배치할 수 있습니다.
+            </div>
+          )}
+
+          <div style={{ fontSize: 10, color: '#9aa8b8', marginTop: 2 }}>추가 스폰 대상</div>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+            {[
+              { key: 'spawnDummy' as const, label: '훈련 허수아비' },
+              { key: 'spawnBruiser' as const, label: '추가 브루저' },
+              { key: 'spawnMage' as const, label: '추가 메이지' },
+              { key: 'spawnAdc' as const, label: '추가 원딜' },
+            ].map((item) => (
+              <button
+                key={item.key}
+                onClick={() => onUpdateSettings({ [item.key]: !settings[item.key] })}
+                className={`hex-btn ${settings[item.key] ? 'hex-btn-active' : ''}`}
+                style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 2 }}>
+            <button
+              onClick={() => onUpdateSettings({ minionWaveEnabled: !settings.minionWaveEnabled })}
+              className={`hex-btn ${settings.minionWaveEnabled ? 'hex-btn-gold-active' : ''}`}
+              style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11 }}
+            >
+              미니언 웨이브
+            </button>
+            <button
+              onClick={() => onUpdateSettings({ godMode: !settings.godMode })}
+              className={`hex-btn ${settings.godMode ? 'hex-btn-gold-active' : ''}`}
+              style={{
+                padding: '5px 6px',
+                borderRadius: 5,
+                fontSize: 11,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+              }}
+            >
+              <Shield size={12} />
+              무적 모드
+            </button>
+          </div>
+
+          <button
+            onClick={onResetCooldowns}
+            className="hex-btn"
+            style={{
+              padding: '6px 8px',
+              borderRadius: 6,
+              fontSize: 11,
+              fontWeight: 700,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 5,
+            }}
+          >
+            <RefreshCw size={12} color="#0ac8b9" />
+            스킬/체력 쿨타임 초기화
+          </button>
+        </div>
+      )}
+
       {/* Stat Calculation Mode (Real Level+Items vs Manual AS/MS Practice) */}
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+      <div
+        style={{
+          borderTop: '1px solid rgba(200, 170, 110, 0.2)',
+          paddingTop: 8,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 7,
+        }}
+      >
         <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 4 }}>
           <button
             onClick={() => onUpdateSettings({ useManualStatOverride: false })}
@@ -465,139 +770,6 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
           />
         </div>
       </div>
-
-      {/* Sandbox Custom Enemy Champion + Preset Spawns */}
-      {settings.mode === 'sandbox' && (
-        <div
-          style={{
-            borderTop: '1px solid rgba(200, 170, 110, 0.2)',
-            paddingTop: 8,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 6,
-          }}
-        >
-          <div style={{ fontSize: 11, color: '#ff7b89', fontWeight: 700 }}>적 챔피언 설정 (DB · 레벨 · 아이템)</div>
-
-          <button
-            onClick={onOpenEnemyConfig}
-            className="hex-btn"
-            style={{
-              padding: '8px 10px',
-              borderRadius: 7,
-              textAlign: 'left',
-              borderColor: settings.enemyConfig.enabled
-                ? 'rgba(232, 64, 87, 0.65)'
-                : 'rgba(200, 170, 110, 0.25)',
-              background: settings.enemyConfig.enabled
-                ? 'rgba(232, 64, 87, 0.12)'
-                : undefined,
-              display: 'flex',
-              alignItems: 'center',
-              gap: 8,
-            }}
-          >
-            <div
-              style={{
-                width: 32,
-                height: 32,
-                borderRadius: 6,
-                overflow: 'hidden',
-                border: '1px solid #e84057',
-                background: '#1a0c12',
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                flexShrink: 0,
-              }}
-            >
-              {enemySpec.iconUrl ? (
-                <img
-                  src={enemySpec.iconUrl}
-                  alt={enemySpec.name}
-                  style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                />
-              ) : (
-                <span style={{ fontSize: 10, fontWeight: 800, color: '#ff7b89' }}>
-                  {enemySpec.name.slice(0, 2)}
-                </span>
-              )}
-            </div>
-            <div style={{ minWidth: 0, flex: 1 }}>
-              <div style={{ fontSize: 12, fontWeight: 800, color: '#f0e6d2' }}>
-                Lv.{settings.enemyConfig.level} {enemySpec.name}{' '}
-                {!settings.enemyConfig.enabled && <span style={{ color: '#8e9bae' }}>(꺼짐)</span>}
-              </div>
-              <div style={{ fontSize: 10, color: '#b4c0cf' }}>
-                HP {enemyStats.maxHp} · 방 {enemyStats.armor} · 템 {settings.enemyConfig.equippedItems.length}/6
-              </div>
-            </div>
-          </button>
-
-          <div style={{ fontSize: 10, color: '#9aa8b8', marginTop: 2 }}>추가 스폰 대상</div>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-            {[
-              { key: 'spawnDummy' as const, label: '훈련 허수아비' },
-              { key: 'spawnBruiser' as const, label: '추가 브루저' },
-              { key: 'spawnMage' as const, label: '추가 메이지' },
-              { key: 'spawnAdc' as const, label: '추가 원딜' },
-            ].map((item) => (
-              <button
-                key={item.key}
-                onClick={() => onUpdateSettings({ [item.key]: !settings[item.key] })}
-                className={`hex-btn ${settings[item.key] ? 'hex-btn-active' : ''}`}
-                style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 2 }}>
-            <button
-              onClick={() => onUpdateSettings({ minionWaveEnabled: !settings.minionWaveEnabled })}
-              className={`hex-btn ${settings.minionWaveEnabled ? 'hex-btn-gold-active' : ''}`}
-              style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11 }}
-            >
-              미니언 웨이브
-            </button>
-            <button
-              onClick={() => onUpdateSettings({ godMode: !settings.godMode })}
-              className={`hex-btn ${settings.godMode ? 'hex-btn-gold-active' : ''}`}
-              style={{
-                padding: '5px 6px',
-                borderRadius: 5,
-                fontSize: 11,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-              }}
-            >
-              <Shield size={12} />
-              무적 모드
-            </button>
-          </div>
-
-          <button
-            onClick={onResetCooldowns}
-            className="hex-btn"
-            style={{
-              padding: '6px 8px',
-              borderRadius: 6,
-              fontSize: 11,
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 5,
-            }}
-          >
-            <RefreshCw size={12} color="#0ac8b9" />
-            스킬/체력 쿨타임 초기화
-          </button>
-        </div>
-      )}
 
       {/* Convenience & Helper Options */}
       <div

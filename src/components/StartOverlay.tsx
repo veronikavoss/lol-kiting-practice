@@ -1,6 +1,7 @@
 import React from 'react';
-import { Play, RotateCcw, Shield, ShoppingBag, Swords, Users } from 'lucide-react';
+import { Ban, Play, RotateCcw, Shield, ShoppingBag, Swords, Users } from 'lucide-react';
 import { getChampionSpec, getLolDbStatus } from '../data/lolDb';
+import { KEYSTONE_RUNES } from '../game/constants';
 import { computeEnemyStats } from '../game/statCalculator';
 import { GameSettings, HudSnapshot } from '../types/game';
 
@@ -10,6 +11,7 @@ interface StartOverlayProps {
   onStart: () => void;
   onPauseToReady: () => void;
   onOpenPlayerPicker: () => void;
+  onOpenEnemyPicker: () => void;
   onOpenEnemyConfig: () => void;
   onOpenShop: () => void;
 }
@@ -20,6 +22,7 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
   onStart,
   onPauseToReady,
   onOpenPlayerPicker,
+  onOpenEnemyPicker,
   onOpenEnemyConfig,
   onOpenShop,
 }) => {
@@ -29,8 +32,11 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
     enemySpec,
     settings.enemyConfig.level,
     settings.enemyConfig.equippedBoots,
-    settings.enemyConfig.equippedItems
+    settings.enemyConfig.equippedItems,
+    settings.enemyConfig.runes
   );
+  const enemyKeystone =
+    KEYSTONE_RUNES.find((k) => k.id === settings.enemyConfig.runes?.keystone)?.name ?? '집중 공격';
   const dbStatus = getLolDbStatus();
 
   if (hud.gameState === 'playing') {
@@ -147,7 +153,21 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
           }}
         >
           {/* Player Side */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+          <button
+            type="button"
+            onClick={onOpenPlayerPicker}
+            title="클릭하여 내 챔피언 변경"
+            style={{
+              background: 'transparent',
+              border: 'none',
+              padding: 2,
+              cursor: 'pointer',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
             <div
               style={{
                 width: 48,
@@ -179,7 +199,7 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
             <div style={{ fontSize: 10, color: '#9aa8b8' }}>
               AD {hud.ad} · AS {hud.effectiveAS.toFixed(2)} · 템 {settings.equippedItems.length}/6
             </div>
-          </div>
+          </button>
 
           {/* VS */}
           <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 2 }}>
@@ -188,7 +208,21 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
           </div>
 
           {/* Enemy Side */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 5 }}>
+          <button
+            type="button"
+            onClick={settings.mode === 'sandbox' ? onOpenEnemyPicker : undefined}
+            title={settings.mode === 'sandbox' ? '클릭하여 적 챔피언 변경 (없음 선택 가능)' : undefined}
+            style={{
+              background: 'transparent',
+              border: 'none',
+              padding: 2,
+              cursor: settings.mode === 'sandbox' ? 'pointer' : 'default',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 5,
+            }}
+          >
             {settings.mode === 'sandbox' && settings.enemyConfig.enabled ? (
               <>
                 <div
@@ -220,7 +254,7 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                   Lv.{settings.enemyConfig.level} {enemySpec.name}
                 </div>
                 <div style={{ fontSize: 10, color: '#9aa8b8' }}>
-                  HP {enemyStats.maxHp} · 방 {enemyStats.armor} · 템 {settings.enemyConfig.equippedItems.length}/6
+                  HP {enemyStats.maxHp} · 방 {enemyStats.armor} · {enemyKeystone.slice(0, 4)}
                 </div>
               </>
             ) : (
@@ -230,24 +264,28 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                     width: 48,
                     height: 48,
                     borderRadius: '50%',
-                    border: '2px solid #f2c94c',
+                    border: '2px dashed #c8aa6e',
                     background: '#1a1622',
                     display: 'flex',
                     alignItems: 'center',
                     justifyContent: 'center',
                   }}
                 >
-                  <Shield size={22} color="#f2c94c" />
+                  {settings.mode === 'challenge' ? (
+                    <Shield size={22} color="#f2c94c" />
+                  ) : (
+                    <Ban size={22} color="#8e9bae" />
+                  )}
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: '#f2c94c' }}>
-                  {settings.mode === 'challenge' ? '웨이브 적 AI' : '자유 훈련 대상'}
+                  {settings.mode === 'challenge' ? '웨이브 적 AI' : '챔피언 없음'}
                 </div>
                 <div style={{ fontSize: 10, color: '#9aa8b8' }}>
-                  {settings.mode === 'challenge' ? '단계별 브루저/메이지/원딜' : '허수아비 / 추가 AI'}
+                  {settings.mode === 'challenge' ? '단계별 브루저/메이지/원딜' : '허수아비 · 미니언 자유 연습'}
                 </div>
               </>
             )}
-          </div>
+          </button>
         </div>
 
         {/* Quick Setup Buttons */}

@@ -85,6 +85,11 @@ export class GameEngine {
       enemyConfig: {
         ...initialSettings.enemyConfig,
         equippedItems: [...initialSettings.enemyConfig.equippedItems],
+        runes: {
+          ...initialSettings.enemyConfig.runes,
+          secondary: [...initialSettings.enemyConfig.runes.secondary],
+          shards: [...initialSettings.enemyConfig.runes.shards] as GameSettings['runes']['shards'],
+        },
       },
       runes: {
         ...initialSettings.runes,

@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Search, Sparkles, Users, X } from 'lucide-react';
+import { Ban, Search, Sparkles, Users, X } from 'lucide-react';
 import { getAllChampions, getLolDbStatus } from '../data/lolDb';
 import { ChampionId } from '../types/game';
 
@@ -7,7 +7,10 @@ interface ChampionPickerModalProps {
   open: boolean;
   title: string;
   selectedId: ChampionId;
+  allowNone?: boolean;
+  isNoneSelected?: boolean;
   onSelect: (id: ChampionId) => void;
+  onSelectNone?: () => void;
   onClose: () => void;
 }
 
@@ -26,7 +29,10 @@ export const ChampionPickerModal: React.FC<ChampionPickerModalProps> = ({
   open,
   title,
   selectedId,
+  allowNone = false,
+  isNoneSelected = false,
   onSelect,
+  onSelectNone,
   onClose,
 }) => {
   const [query, setQuery] = useState('');
@@ -168,8 +174,53 @@ export const ChampionPickerModal: React.FC<ChampionPickerModalProps> = ({
             paddingRight: 4,
           }}
         >
+          {allowNone && onSelectNone && (
+            <button
+              onClick={() => {
+                onSelectNone();
+                onClose();
+              }}
+              className={`hex-btn ${isNoneSelected ? 'hex-btn-gold-active' : ''}`}
+              title="적 챔피언을 배치하지 않고 허수아비·미니언만으로 자유 연습합니다"
+              style={{
+                padding: '7px 5px',
+                borderRadius: 8,
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: 4,
+                borderColor: isNoneSelected ? '#f2c94c' : 'rgba(232, 64, 87, 0.45)',
+                background: isNoneSelected ? 'rgba(242, 201, 76, 0.14)' : 'rgba(30, 14, 20, 0.65)',
+              }}
+            >
+              <div
+                style={{
+                  width: 48,
+                  height: 48,
+                  borderRadius: 8,
+                  border: `1.5px dashed ${isNoneSelected ? '#f2c94c' : '#ff7b89'}`,
+                  background: '#130b10',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <Ban size={22} color={isNoneSelected ? '#f2c94c' : '#ff7b89'} />
+              </div>
+              <div
+                style={{
+                  fontSize: 11,
+                  fontWeight: 800,
+                  color: isNoneSelected ? '#f2c94c' : '#ff9ca6',
+                }}
+              >
+                챔피언 없음
+              </div>
+              <div style={{ fontSize: 9, color: '#8e9bae' }}>적 미배치 연습</div>
+            </button>
+          )}
           {filtered.map((champ) => {
-            const active = selectedId === champ.id;
+            const active = !isNoneSelected && selectedId === champ.id;
             return (
               <button
                 key={champ.id}

@@ -61,6 +61,21 @@ function loadInitialSettings(): GameSettings {
         }
       : DEFAULT_RUNES;
 
+    const enemyRunes: RuneConfig = parsed.enemyConfig?.runes
+      ? {
+          ...DEFAULT_SETTINGS.enemyConfig.runes,
+          ...parsed.enemyConfig.runes,
+          secondary: Array.isArray(parsed.enemyConfig.runes.secondary)
+            ? parsed.enemyConfig.runes.secondary.slice(0, 2)
+            : DEFAULT_SETTINGS.enemyConfig.runes.secondary,
+          shards:
+            Array.isArray(parsed.enemyConfig.runes.shards) &&
+            parsed.enemyConfig.runes.shards.length === 3
+              ? parsed.enemyConfig.runes.shards
+              : DEFAULT_SETTINGS.enemyConfig.runes.shards,
+        }
+      : DEFAULT_SETTINGS.enemyConfig.runes;
+
     const enemyConfig: EnemyCustomConfig = parsed.enemyConfig
       ? {
           ...DEFAULT_SETTINGS.enemyConfig,
@@ -69,6 +84,7 @@ function loadInitialSettings(): GameSettings {
           equippedItems: Array.isArray(parsed.enemyConfig.equippedItems)
             ? parsed.enemyConfig.equippedItems.slice(0, 6)
             : [],
+          runes: enemyRunes,
         }
       : DEFAULT_SETTINGS.enemyConfig;
 
@@ -113,7 +129,7 @@ export function App() {
   const [shopTarget, setShopTarget] = useState<'player' | 'enemy' | null>(null);
   const [champPickerTarget, setChampPickerTarget] = useState<'player' | 'enemy' | null>(null);
   const [enemyConfigOpen, setEnemyConfigOpen] = useState(false);
-  const [runeModalOpen, setRuneModalOpen] = useState(false);
+  const [runeTarget, setRuneTarget] = useState<'player' | 'enemy' | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [, setDbVersionTick] = useState(0);
 
@@ -322,6 +338,29 @@ export function App() {
     [persistSettings]
   );
 
+  const handleChangeEnemyRunes = useCallback(
+    (runes: RuneConfig) => {
+      const prev = settingsRef.current;
+      const nextEnemyConfig: EnemyCustomConfig = {
+        ...prev.enemyConfig,
+        runes,
+      };
+      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
+      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+    },
+    [persistSettings]
+  );
+
+  const handleSelectEnemyNone = useCallback(() => {
+    const prev = settingsRef.current;
+    const nextEnemyConfig: EnemyCustomConfig = {
+      ...prev.enemyConfig,
+      enabled: false,
+    };
+    persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
+    engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+  }, [persistSettings]);
+
   const handleToggleGuinsoo = useCallback(() => {
     const prev = settingsRef.current;
     const idx = prev.equippedItems.indexOf('guinsoo');
@@ -338,6 +377,7 @@ export function App() {
   }, [persistSettings]);
 
   const isEnemyShop = shopTarget === 'enemy';
+  const isEnemyRune = runeTarget === 'enemy';
 
   return (
     <div
@@ -368,8 +408,10 @@ export function App() {
         onUpdateSettings={handleUpdateSettings}
         onResetCooldowns={() => engineRef.current?.resetCooldowns()}
         onOpenShop={() => setShopTarget('player')}
-        onOpenRunes={() => setRuneModalOpen(true)}
+        onOpenRunes={() => setRuneTarget('player')}
+        onOpenEnemyRunes={() => setRuneTarget('enemy')}
         onOpenPlayerPicker={() => setChampPickerTarget('player')}
+        onOpenEnemyPicker={() => setChampPickerTarget('enemy')}
         onOpenEnemyConfig={() => setEnemyConfigOpen(true)}
         onToggleGuinsoo={handleToggleGuinsoo}
       />
@@ -382,6 +424,7 @@ export function App() {
           onStart={() => engineRef.current?.startGame()}
           onPauseToReady={() => engineRef.current?.pauseToReady()}
           onOpenPlayerPicker={() => setChampPickerTarget('player')}
+          onOpenEnemyPicker={() => setChampPickerTarget('enemy')}
           onOpenEnemyConfig={() => setEnemyConfigOpen(true)}
           onOpenShop={() => setShopTarget('player')}
         />
@@ -425,7 +468,7 @@ export function App() {
           onToggleTargetChampOnly={() => engineRef.current?.toggleTargetChampionsOnly()}
           onOpenKeybinds={() => setKeybindModalOpen(true)}
           onOpenShop={() => setShopTarget('player')}
-          onOpenRunes={() => setRuneModalOpen(true)}
+          onOpenRunes={() => setRuneTarget('player')}
           onRemoveItemAt={handleRemoveItemAt}
           onClearBoots={() => handleSetBoots(null)}
           onCastSkill={(slot) => engineRef.current?.triggerSkillFromHud(slot)}
@@ -440,17 +483,21 @@ export function App() {
         onChange={handleUpdateEnemyConfig}
         onOpenChampionPicker={() => setChampPickerTarget('enemy')}
         onOpenEnemyShop={() => setShopTarget('enemy')}
+        onOpenEnemyRunes={() => setRuneTarget('enemy')}
         onClose={() => setEnemyConfigOpen(false)}
       />
 
       {/* DB Champion Picker Modal (Player or Enemy) */}
       <ChampionPickerModal
         open={champPickerTarget !== null}
-        title={champPickerTarget === 'enemy' ? '적 챔피언 DB 선택' : '내 챔피언 DB 선택'}
+        title={champPickerTarget === 'enemy' ? '적 챔피언 선택 (DB · 없음 가능)' : '내 챔피언 선택 (DB)'}
         selectedId={
           champPickerTarget === 'enemy' ? settings.enemyConfig.championId : settings.championId
         }
+        allowNone={champPickerTarget === 'enemy' && settings.mode === 'sandbox'}
+        isNoneSelected={champPickerTarget === 'enemy' && !settings.enemyConfig.enabled}
         onSelect={handleSelectChampionFromDb}
+        onSelectNone={handleSelectEnemyNone}
         onClose={() => setChampPickerTarget(null)}
       />
 
@@ -471,12 +518,17 @@ export function App() {
         onClose={() => setShopTarget(null)}
       />
 
-      {/* Rune Simulator Modal */}
+      {/* Rune Simulator Modal (Player or Enemy) */}
       <RuneModal
-        open={runeModalOpen}
-        runes={settings.runes}
-        onChangeRunes={handleChangeRunes}
-        onClose={() => setRuneModalOpen(false)}
+        open={runeTarget !== null}
+        title={
+          isEnemyRune
+            ? `적 챔피언 룬 설정 (${getChampionSpec(settings.enemyConfig.championId).name})`
+            : '내 챔피언 룬 시뮬레이터 (실시간 전투 반영)'
+        }
+        runes={isEnemyRune ? settings.enemyConfig.runes : settings.runes}
+        onChangeRunes={isEnemyRune ? handleChangeEnemyRunes : handleChangeRunes}
+        onClose={() => setRuneTarget(null)}
       />
 
       {/* Keybind Modal */}

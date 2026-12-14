@@ -293,6 +293,13 @@ export const DEFAULT_SETTINGS: GameSettings = {
     level: 18,
     equippedBoots: 'mercs',
     equippedItems: [],
+    runes: {
+      keystone: 'pta',
+      legend: 'alacrity',
+      combat: 'last_stand',
+      secondary: ['taste_of_blood', 'gathering_storm'],
+      shards: ['as', 'ad', 'hp_scale'],
+    },
   },
   minionWaveEnabled: true,
   godMode: false,

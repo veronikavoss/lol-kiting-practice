@@ -62,7 +62,13 @@ export class EnemyAIManager {
     resetHpToFull: boolean
   ): void {
     const spec = getChampionSpec(cfg.championId);
-    const computed = computeEnemyStats(spec, cfg.level, cfg.equippedBoots, cfg.equippedItems);
+    const computed = computeEnemyStats(
+      spec,
+      cfg.level,
+      cfg.equippedBoots,
+      cfg.equippedItems,
+      cfg.runes
+    );
     const hpRatio = enemy.maxHp > 0 ? enemy.hp / enemy.maxHp : 1;
 
     enemy.label = spec.name;
@@ -76,6 +82,12 @@ export class EnemyAIManager {
     enemy.attackDamage = computed.ad;
     enemy.attackSpeed = computed.as;
     enemy.critPct = computed.critPct;
+    enemy.lifestealPct = computed.lifestealPct;
+    enemy.tenacityPct = computed.tenacityPct;
+    enemy.slowResistPct = computed.slowResistPct;
+    enemy.abilityHaste = computed.abilityHaste;
+    enemy.runes = cfg.runes;
+    enemy.hobStacks = cfg.runes?.keystone === 'hail_of_blades' ? 3 : 0;
     enemy.baseSpeed = computed.ms * LOL_SCALE;
     enemy.attackRange =
       cfg.archetype === 'bruiser'
@@ -85,7 +97,13 @@ export class EnemyAIManager {
 
   public spawnCustomEnemy(cfg: EnemyCustomConfig, customX?: number, customZ?: number): void {
     const spec = getChampionSpec(cfg.championId);
-    const computed = computeEnemyStats(spec, cfg.level, cfg.equippedBoots, cfg.equippedItems);
+    const computed = computeEnemyStats(
+      spec,
+      cfg.level,
+      cfg.equippedBoots,
+      cfg.equippedItems,
+      cfg.runes
+    );
     const posMap: Record<EnemyArchetype, [number, number]> = {
       bruiser: [5.5, -5.5],
       mage: [5.8, -4.6],
@@ -139,6 +157,19 @@ export class EnemyAIManager {
       attackDamage: computed.ad,
       attackSpeed: computed.as,
       critPct: computed.critPct,
+      lifestealPct: computed.lifestealPct,
+      tenacityPct: computed.tenacityPct,
+      slowResistPct: computed.slowResistPct,
+      abilityHaste: computed.abilityHaste,
+      runes: cfg.runes,
+      lethalTempoStacks: 0,
+      lethalTempoDecayTimer: 0,
+      hobStacks: cfg.runes?.keystone === 'hail_of_blades' ? 3 : 0,
+      hobCooldown: 0,
+      fleetCharge: 0,
+      fleetMsTimer: 0,
+      ptaHitCounter: 0,
+      tasteOfBloodCooldown: 0,
       baseSpeed: computed.ms * LOL_SCALE,
       attackRange,
       attackCooldown: 0.65,
@@ -285,6 +316,18 @@ export class EnemyAIManager {
       attackDamage: specMap.ad,
       attackSpeed: specMap.as,
       critPct: 0,
+      lifestealPct: 0,
+      tenacityPct: 0,
+      slowResistPct: 0,
+      abilityHaste: 0,
+      lethalTempoStacks: 0,
+      lethalTempoDecayTimer: 0,
+      hobStacks: 0,
+      hobCooldown: 0,
+      fleetCharge: 0,
+      fleetMsTimer: 0,
+      ptaHitCounter: 0,
+      tasteOfBloodCooldown: 0,
       baseSpeed: specMap.spd,
       attackRange: specMap.range,
       attackCooldown: 0.8,
@@ -350,6 +393,18 @@ export class EnemyAIManager {
       e.shredTimer = Math.max(0, e.shredTimer - dt);
       e.attackCooldown = Math.max(0, e.attackCooldown - dt);
       e.aiActionCooldown = Math.max(0, e.aiActionCooldown - dt);
+      e.fleetMsTimer = Math.max(0, e.fleetMsTimer - dt);
+      e.tasteOfBloodCooldown = Math.max(0, e.tasteOfBloodCooldown - dt);
+      if (e.lethalTempoDecayTimer > 0) {
+        e.lethalTempoDecayTimer -= dt;
+        if (e.lethalTempoDecayTimer <= 0) e.lethalTempoStacks = 0;
+      }
+      if (e.hobCooldown > 0) {
+        e.hobCooldown = Math.max(0, e.hobCooldown - dt);
+        if (e.hobCooldown <= 0 && e.runes?.keystone === 'hail_of_blades') {
+          e.hobStacks = 3;
+        }
+      }
 
       if (e.silverStackTimer > 0) {
         e.silverStackTimer -= dt;
@@ -403,10 +458,69 @@ export class EnemyAIManager {
       const nz = dz / dist;
       e.rotationY = Math.atan2(nx, nz);
 
-      const moveSpd = e.baseSpeed * (e.slowTimer > 0 ? 1 - e.slowFactor : 1);
+      const effSlowFactor = e.slowFactor * (1 - (e.slowResistPct ?? 0) / 100);
+      let moveSpd = e.baseSpeed * (e.slowTimer > 0 ? 1 - effSlowFactor : 1);
+      if (e.fleetMsTimer > 0) moveSpd *= 1.2;
       let isMoving = false;
-      const rollAutoDmg = (base: number) =>
-        e.critPct > 0 && Math.random() * 100 < e.critPct ? Math.round(base * 1.75) : Math.round(base);
+
+      const enemyKeystone = e.runes?.keystone;
+      const effAttackSpeed =
+        e.attackSpeed *
+        (1 +
+          (enemyKeystone === 'lethal_tempo' ? e.lethalTempoStacks * 0.06 : 0) +
+          (enemyKeystone === 'hail_of_blades' && e.hobStacks > 0 ? 1.1 : 0));
+      const scaleEnemySkillCd = (baseCd: number) => baseCd / (1 + (e.abilityHaste ?? 0) / 100);
+
+      const triggerEnemyAutoAttack = (base: number): number => {
+        let dmg =
+          e.critPct > 0 && Math.random() * 100 < e.critPct ? Math.round(base * 1.75) : Math.round(base);
+
+        // Combat rune amplification
+        const combatRune = e.runes?.combat;
+        const playerHpRatio = player.hp / Math.max(1, player.maxHp);
+        if (combatRune === 'coup_de_grace' && playerHpRatio <= 0.4) {
+          dmg = Math.round(dmg * 1.08);
+        } else if (combatRune === 'cut_down' && playerHpRatio >= 0.6) {
+          dmg = Math.round(dmg * 1.08);
+        } else if (combatRune === 'last_stand') {
+          const missingRatio = 1 - e.hp / Math.max(1, e.maxHp);
+          dmg = Math.round(dmg * (1 + Math.min(0.11, missingRatio * 0.16)));
+        }
+
+        // Keystone effects
+        if (enemyKeystone === 'lethal_tempo') {
+          e.lethalTempoStacks = Math.min(6, e.lethalTempoStacks + 1);
+          e.lethalTempoDecayTimer = 4.5;
+          if (e.lethalTempoStacks >= 6) dmg += 30;
+        } else if (enemyKeystone === 'hail_of_blades' && e.hobStacks > 0) {
+          e.hobStacks -= 1;
+          if (e.hobStacks <= 0) e.hobCooldown = 8.0;
+        } else if (enemyKeystone === 'pta') {
+          e.ptaHitCounter += 1;
+          if (e.ptaHitCounter >= 3) {
+            e.ptaHitCounter = 0;
+            dmg += 110;
+          }
+        } else if (enemyKeystone === 'fleet') {
+          e.fleetCharge += 34;
+          if (e.fleetCharge >= 100) {
+            e.fleetCharge = 0;
+            e.fleetMsTimer = 1.0;
+            e.hp = Math.min(e.maxHp, e.hp + 90);
+          }
+        }
+
+        // Taste of blood & lifesteal
+        if (e.runes?.secondary?.includes('taste_of_blood') && e.tasteOfBloodCooldown <= 0) {
+          e.tasteOfBloodCooldown = 10.0;
+          e.hp = Math.min(e.maxHp, e.hp + 45);
+        }
+        if ((e.lifestealPct ?? 0) > 0) {
+          e.hp = Math.min(e.maxHp, e.hp + Math.max(1, Math.round(dmg * (e.lifestealPct / 100))));
+        }
+
+        return dmg;
+      };
 
       if (e.archetype === 'bruiser') {
         if (e.aiActionCooldown <= 0 && dist > 2.2 && dist < 8.5 && e.rootedTimer <= 0) {
@@ -415,7 +529,7 @@ export class EnemyAIManager {
           e.castWindupTimer = 0.45;
           e.castDirX = nx;
           e.castDirZ = nz;
-          e.aiActionCooldown = 4.8;
+          e.aiActionCooldown = scaleEnemySkillCd(4.8);
           this.vfx.spawnBruiserLineTelegraph(
             e.x,
             e.z,
@@ -431,14 +545,14 @@ export class EnemyAIManager {
           e.z = this.clampCoord(e.z + nz * moveSpd * dt);
           isMoving = true;
         } else if (dist <= e.attackRange + 0.35 && e.attackCooldown <= 0) {
-          e.attackCooldown = Math.max(0.32, 1 / Math.max(0.65, e.attackSpeed));
+          e.attackCooldown = Math.max(0.25, 1 / Math.max(0.65, effAttackSpeed));
           e.attackRecoil = 0.9;
-          onDamagePlayer(rollAutoDmg(e.attackDamage), 'physical');
+          onDamagePlayer(triggerEnemyAutoAttack(e.attackDamage), 'physical');
         }
       } else if (e.archetype === 'mage') {
         if (e.aiActionCooldown <= 0 && dist < 10.5) {
           const useAoe = Math.random() > 0.45;
-          e.aiActionCooldown = 3.8;
+          e.aiActionCooldown = scaleEnemySkillCd(3.8);
           if (useAoe) {
             const leadX = this.clampCoord(player.x + player.vx * 0.55);
             const leadZ = this.clampCoord(player.z + player.vz * 0.55);
@@ -470,7 +584,7 @@ export class EnemyAIManager {
           }
           e.attackRecoil = 0.8;
         } else if (dist <= e.attackRange + 0.25 && e.attackCooldown <= 0) {
-          e.attackCooldown = Math.max(0.4, 1 / Math.max(0.65, e.attackSpeed));
+          e.attackCooldown = Math.max(0.32, 1 / Math.max(0.65, effAttackSpeed));
           e.attackRecoil = 0.65;
           this.vfx.spawnProjectile({
             x: e.x,
@@ -480,7 +594,7 @@ export class EnemyAIManager {
             vx: 0,
             vz: 0,
             speed: 14,
-            damage: rollAutoDmg(e.attackDamage),
+            damage: triggerEnemyAutoAttack(e.attackDamage),
             isPlayerAuto: false,
             splashRadius: 0,
             ownerTeam: 'red',
@@ -511,7 +625,7 @@ export class EnemyAIManager {
 
         const engageRange = Math.max(4.8, e.attackRange);
         if (e.aiActionCooldown <= 0 && dist <= 8.5) {
-          e.aiActionCooldown = 4.6;
+          e.aiActionCooldown = scaleEnemySkillCd(4.6);
           const leadT = Math.min(0.4, dist / 15.5);
           const tx = player.x + player.vx * leadT;
           const tz = player.z + player.vz * leadT;
@@ -537,7 +651,7 @@ export class EnemyAIManager {
           });
           e.attackRecoil = 0.85;
         } else if (dist <= engageRange + 0.25 && e.attackCooldown <= 0) {
-          e.attackCooldown = Math.max(0.28, 1 / Math.max(0.7, e.attackSpeed));
+          e.attackCooldown = Math.max(0.22, 1 / Math.max(0.7, effAttackSpeed));
           e.attackRecoil = 0.8;
           this.vfx.spawnProjectile({
             x: e.x,
@@ -547,7 +661,7 @@ export class EnemyAIManager {
             vx: 0,
             vz: 0,
             speed: 18,
-            damage: rollAutoDmg(e.attackDamage),
+            damage: triggerEnemyAutoAttack(e.attackDamage),
             isPlayerAuto: false,
             splashRadius: 0,
             ownerTeam: 'red',

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AttackPhase, ChampionId, EnemyArchetype } from '../types/game';
+import { AttackPhase, ChampionId, EnemyArchetype, RuneConfig } from '../types/game';
 
 export type Team = 'blue' | 'red' | 'neutral';
 
@@ -126,6 +126,19 @@ export interface EnemyChampEntity extends SimUnit {
   attackDamage: number;
   attackSpeed: number;
   critPct: number;
+  lifestealPct: number;
+  tenacityPct: number;
+  slowResistPct: number;
+  abilityHaste: number;
+  runes?: RuneConfig;
+  lethalTempoStacks: number;
+  lethalTempoDecayTimer: number;
+  hobStacks: number;
+  hobCooldown: number;
+  fleetCharge: number;
+  fleetMsTimer: number;
+  ptaHitCounter: number;
+  tasteOfBloodCooldown: number;
   baseSpeed: number;
   attackRange: number;
   attackCooldown: number;
