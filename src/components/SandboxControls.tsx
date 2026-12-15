@@ -3,13 +3,11 @@ import {
   Ban,
   ChevronLeft,
   ChevronRight,
-  Flame,
   Footprints,
   Play,
   RefreshCw,
   RotateCcw,
   Shield,
-  ShoppingBag,
   Sliders,
   Sparkles,
   Swords,
@@ -23,7 +21,6 @@ import {
   getRuneIconUrl,
   normalizeRuneConfig,
 } from '../data/lolDb';
-import { computeEnemyStats } from '../game/statCalculator';
 import { BootsId, GameRunState, GameSettings, ItemId } from '../types/game';
 
 interface SandboxControlsProps {
@@ -43,8 +40,6 @@ interface SandboxControlsProps {
   onOpenEnemyRunes: () => void;
   onOpenPlayerPicker: () => void;
   onOpenEnemyPicker: () => void;
-  onOpenEnemyConfig: () => void;
-  onToggleGuinsoo: () => void;
 }
 
 export const SandboxControls: React.FC<SandboxControlsProps> = ({
@@ -64,26 +59,28 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
   onOpenEnemyRunes,
   onOpenPlayerPicker,
   onOpenEnemyPicker,
-  onOpenEnemyConfig,
-  onToggleGuinsoo,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
   const playerSpec = getChampionSpec(settings.championId);
   const enemySpec = getChampionSpec(settings.enemyConfig.championId);
-  const enemyStats = computeEnemyStats(
-    enemySpec,
-    settings.enemyConfig.level,
-    settings.enemyConfig.equippedBoots,
-    settings.enemyConfig.equippedItems,
-    settings.enemyConfig.runes
-  );
   const playerRunes = normalizeRuneConfig(settings.runes);
   const enemyRunes = normalizeRuneConfig(settings.enemyConfig.runes);
   const playerKeystoneDef = getRuneById(playerRunes.primaryRunes[0]);
   const enemyKeystoneDef = getRuneById(enemyRunes.primaryRunes[0]);
   const playerKeystoneName = playerKeystoneDef?.name ?? '치명적 속도';
   const enemyKeystoneName = enemyKeystoneDef?.name ?? '집중 공격';
+
+  const handleSetSharedLevel = (lv: number) => {
+    const clamped = Math.max(1, Math.min(18, lv));
+    onUpdateSettings({
+      playerLevel: clamped,
+      enemyConfig: {
+        ...settings.enemyConfig,
+        level: clamped,
+      },
+    });
+  };
 
   const renderItemSetGrid = (
     items: ItemId[],
@@ -690,7 +687,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         <div style={{ fontSize: 10, color: '#8e9bae', marginTop: 4 }}>{playerSpec.roleTag}</div>
       </div>
 
-      {/* Player Level (1 ~ 18) */}
+      {/* Shared Champion Level (1 ~ 18, applies to both Player & Enemy) */}
       <div
         style={{
           padding: '8px 9px',
@@ -700,7 +697,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         }}
       >
         <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 11, marginBottom: 4 }}>
-          <span style={{ color: '#b4c0cf', fontWeight: 700 }}>내 챔피언 레벨</span>
+          <span style={{ color: '#b4c0cf', fontWeight: 700 }}>챔피언 레벨 (내 · 적 동시 적용)</span>
           <strong style={{ color: '#f2c94c' }}>LV {settings.playerLevel}</strong>
         </div>
         <input
@@ -710,13 +707,13 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
           max={18}
           step={1}
           value={settings.playerLevel}
-          onChange={(e) => onUpdateSettings({ playerLevel: parseInt(e.target.value, 10) })}
+          onChange={(e) => handleSetSharedLevel(parseInt(e.target.value, 10))}
         />
         <div style={{ display: 'flex', justifyContent: 'space-between', marginTop: 5, gap: 3 }}>
           {[1, 6, 11, 16, 18].map((lv) => (
             <button
               key={lv}
-              onClick={() => onUpdateSettings({ playerLevel: lv })}
+              onClick={() => handleSetSharedLevel(lv)}
               className={`hex-btn ${settings.playerLevel === lv ? 'hex-btn-gold-active' : ''}`}
               style={{ flex: 1, padding: '2px 0', borderRadius: 4, fontSize: 10, fontWeight: 700 }}
             >
@@ -726,46 +723,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         </div>
       </div>
 
-      {/* Player Quick Item Shop & Guinsoo Shortcut */}
-      <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-        <button
-          onClick={onOpenShop}
-          className="hex-btn hex-btn-gold-active"
-          style={{
-            padding: '6px 6px',
-            borderRadius: 6,
-            fontSize: 11,
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 4,
-          }}
-        >
-          <ShoppingBag size={12} />
-          DB 상점 ({settings.equippedItems.length}/6{settings.equippedBoots ? '+신' : ''})
-        </button>
-        <button
-          onClick={onToggleGuinsoo}
-          className={`hex-btn ${settings.equippedItems.includes('guinsoo' as ItemId) ? 'hex-btn-active' : ''}`}
-          style={{
-            padding: '6px 6px',
-            borderRadius: 6,
-            fontSize: 11,
-            fontWeight: 700,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            gap: 4,
-            borderColor: settings.equippedItems.includes('guinsoo' as ItemId) ? '#ff6b4a' : undefined,
-          }}
-        >
-          <Flame size={12} color="#ff6b4a" />
-          구인수 장착
-        </button>
-      </div>
-
-      {/* Sandbox Enemy Details (Level · Items · AI) & Extra Spawns */}
+      {/* Sandbox Training Targets & Controls */}
       {settings.mode === 'sandbox' && (
         <div
           style={{
@@ -776,92 +734,25 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
             gap: 6,
           }}
         >
-          <div style={{ fontSize: 11, color: '#ff7b89', fontWeight: 700 }}>
-            적 챔피언 상세 (레벨 · 아이템 · AI)
-          </div>
-
-          {settings.enemyConfig.enabled ? (
-            <>
-              <div
-                style={{
-                  fontSize: 10,
-                  color: '#b4c0cf',
-                  padding: '5px 8px',
-                  borderRadius: 6,
-                  background: 'rgba(232, 64, 87, 0.08)',
-                  border: '1px solid rgba(232, 64, 87, 0.3)',
-                }}
-              >
-                <strong style={{ color: '#f0e6d2' }}>
-                  Lv.{settings.enemyConfig.level} {enemySpec.name}
-                </strong>{' '}
-                · HP {enemyStats.maxHp} · 방 {enemyStats.armor} · 템{' '}
-                {settings.enemyConfig.equippedItems.length}/6
-              </div>
-
-              <button
-                onClick={onOpenEnemyConfig}
-                className="hex-btn"
-                style={{
-                  padding: '6px 8px',
-                  borderRadius: 6,
-                  fontSize: 11,
-                  fontWeight: 700,
-                  borderColor: 'rgba(232, 64, 87, 0.5)',
-                  color: '#ff9ca6',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  gap: 5,
-                }}
-              >
-                <Shield size={12} />
-                적 레벨 · 아이템 · AI 설정
-              </button>
-            </>
-          ) : (
-            <div
-              style={{
-                fontSize: 10,
-                color: '#8e9bae',
-                padding: '7px 9px',
-                borderRadius: 6,
-                background: 'rgba(1, 10, 19, 0.55)',
-                border: '1px dashed rgba(200, 170, 110, 0.25)',
-                textAlign: 'center',
-              }}
-            >
-              적 챔피언 없음 (자유 연습 중) — 위 적 초상화를 클릭해 배치할 수 있습니다.
-            </div>
-          )}
-
-          <div style={{ fontSize: 10, color: '#9aa8b8', marginTop: 2 }}>추가 스폰 대상</div>
+          <div style={{ fontSize: 10, color: '#9aa8b8' }}>추가 스폰 대상 및 훈련 옵션</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-            {[
-              { key: 'spawnDummy' as const, label: '훈련 허수아비' },
-              { key: 'spawnBruiser' as const, label: '추가 브루저' },
-              { key: 'spawnMage' as const, label: '추가 메이지' },
-              { key: 'spawnAdc' as const, label: '추가 원딜' },
-            ].map((item) => (
-              <button
-                key={item.key}
-                onClick={() => onUpdateSettings({ [item.key]: !settings[item.key] })}
-                className={`hex-btn ${settings[item.key] ? 'hex-btn-active' : ''}`}
-                style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}
-              >
-                {item.label}
-              </button>
-            ))}
-          </div>
-
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5, marginTop: 2 }}>
+            <button
+              onClick={() => onUpdateSettings({ spawnDummy: !settings.spawnDummy })}
+              className={`hex-btn ${settings.spawnDummy ? 'hex-btn-active' : ''}`}
+              style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}
+            >
+              훈련 허수아비
+            </button>
             <button
               onClick={() => onUpdateSettings({ minionWaveEnabled: !settings.minionWaveEnabled })}
               className={`hex-btn ${settings.minionWaveEnabled ? 'hex-btn-gold-active' : ''}`}
-              style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11 }}
+              style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}
             >
               미니언 웨이브
             </button>
+          </div>
+
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
             <button
               onClick={() => onUpdateSettings({ godMode: !settings.godMode })}
               className={`hex-btn ${settings.godMode ? 'hex-btn-gold-active' : ''}`}
@@ -878,25 +769,24 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
               <Shield size={12} />
               무적 모드
             </button>
+            <button
+              onClick={onResetCooldowns}
+              className="hex-btn"
+              style={{
+                padding: '5px 6px',
+                borderRadius: 5,
+                fontSize: 11,
+                fontWeight: 700,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 4,
+              }}
+            >
+              <RefreshCw size={12} color="#0ac8b9" />
+              쿨타임 초기화
+            </button>
           </div>
-
-          <button
-            onClick={onResetCooldowns}
-            className="hex-btn"
-            style={{
-              padding: '6px 8px',
-              borderRadius: 6,
-              fontSize: 11,
-              fontWeight: 700,
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'center',
-              gap: 5,
-            }}
-          >
-            <RefreshCw size={12} color="#0ac8b9" />
-            스킬/체력 쿨타임 초기화
-          </button>
         </div>
       )}
 

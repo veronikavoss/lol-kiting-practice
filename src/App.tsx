@@ -70,9 +70,15 @@ function loadInitialSettings(): GameSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      spawnBruiser: false,
+      spawnMage: false,
+      spawnAdc: false,
       playerLevel,
       useManualStatOverride: Boolean(parsed.useManualStatOverride),
-      enemyConfig,
+      enemyConfig: {
+        ...enemyConfig,
+        level: playerLevel,
+      },
       equippedBoots: migratedBoots,
       equippedItems: filteredItems,
       runes,
@@ -338,21 +344,6 @@ export function App() {
     engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
   }, [persistSettings]);
 
-  const handleToggleGuinsoo = useCallback(() => {
-    const prev = settingsRef.current;
-    const idx = prev.equippedItems.indexOf('guinsoo');
-    let nextItems: ItemId[];
-    if (idx >= 0) {
-      nextItems = prev.equippedItems.filter((_, i) => i !== idx);
-    } else if (prev.equippedItems.length < 6) {
-      nextItems = [...prev.equippedItems, 'guinsoo'];
-    } else {
-      return;
-    }
-    persistSettings({ ...prev, equippedItems: nextItems });
-    engineRef.current?.setEquippedItems(nextItems);
-  }, [persistSettings]);
-
   const isEnemyShop = shopTarget === 'enemy';
   const isEnemyRune = runeTarget === 'enemy';
 
@@ -394,8 +385,6 @@ export function App() {
         onOpenEnemyRunes={() => setRuneTarget('enemy')}
         onOpenPlayerPicker={() => setChampPickerTarget('player')}
         onOpenEnemyPicker={() => setChampPickerTarget('enemy')}
-        onOpenEnemyConfig={() => setEnemyConfigOpen(true)}
-        onToggleGuinsoo={handleToggleGuinsoo}
       />
 
       {/* Start Gate / Ready Lobby Overlay */}
