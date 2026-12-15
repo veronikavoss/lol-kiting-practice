@@ -408,6 +408,11 @@ export function App() {
         onUpdateSettings={handleUpdateSettings}
         onResetCooldowns={() => engineRef.current?.resetCooldowns()}
         onOpenShop={() => setShopTarget('player')}
+        onOpenEnemyShop={() => setShopTarget('enemy')}
+        onRemovePlayerItemAt={handleRemoveItemAt}
+        onClearPlayerBoots={() => handleSetBoots(null)}
+        onRemoveEnemyItemAt={handleRemoveEnemyItemAt}
+        onClearEnemyBoots={() => handleSetEnemyBoots(null)}
         onOpenRunes={() => setRuneTarget('player')}
         onOpenEnemyRunes={() => setRuneTarget('enemy')}
         onOpenPlayerPicker={() => setChampPickerTarget('player')}

@@ -4,6 +4,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Flame,
+  Footprints,
   Play,
   RefreshCw,
   RotateCcw,
@@ -14,10 +15,10 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
-import { getChampionSpec } from '../data/lolDb';
+import { getBootsSpec, getChampionSpec, getItemSpec } from '../data/lolDb';
 import { KEYSTONE_RUNES } from '../game/constants';
 import { computeEnemyStats } from '../game/statCalculator';
-import { GameRunState, GameSettings, ItemId } from '../types/game';
+import { BootsId, GameRunState, GameSettings, ItemId } from '../types/game';
 
 interface SandboxControlsProps {
   settings: GameSettings;
@@ -27,6 +28,11 @@ interface SandboxControlsProps {
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onResetCooldowns: () => void;
   onOpenShop: () => void;
+  onOpenEnemyShop: () => void;
+  onRemovePlayerItemAt: (index: number) => void;
+  onClearPlayerBoots: () => void;
+  onRemoveEnemyItemAt: (index: number) => void;
+  onClearEnemyBoots: () => void;
   onOpenRunes: () => void;
   onOpenEnemyRunes: () => void;
   onOpenPlayerPicker: () => void;
@@ -43,6 +49,11 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
   onUpdateSettings,
   onResetCooldowns,
   onOpenShop,
+  onOpenEnemyShop,
+  onRemovePlayerItemAt,
+  onClearPlayerBoots,
+  onRemoveEnemyItemAt,
+  onClearEnemyBoots,
   onOpenRunes,
   onOpenEnemyRunes,
   onOpenPlayerPicker,
@@ -65,6 +76,143 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
     KEYSTONE_RUNES.find((k) => k.id === settings.runes.keystone)?.name ?? '치명적 속도';
   const enemyKeystoneName =
     KEYSTONE_RUNES.find((k) => k.id === settings.enemyConfig.runes?.keystone)?.name ?? '집중 공격';
+
+  const renderItemSetGrid = (
+    items: ItemId[],
+    bootsId: BootsId | null,
+    disabled: boolean,
+    accentBorder: string,
+    onOpenTargetShop: () => void,
+    onRemoveAt: (idx: number) => void,
+    onClearBoots: () => void,
+    ownerLabel: string
+  ) => {
+    const boot = bootsId ? getBootsSpec(bootsId) : null;
+    return (
+      <div
+        style={{
+          padding: '4px',
+          borderRadius: 7,
+          background: 'rgba(6, 13, 24, 0.78)',
+          border: `1px solid ${disabled ? 'rgba(200, 170, 110, 0.18)' : accentBorder}`,
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          gap: 4,
+          opacity: disabled ? 0.45 : 1,
+        }}
+        title={disabled ? `${ownerLabel} 배치 시 아이템을 설정할 수 있습니다` : `${ownerLabel} 아이템 (좌클릭: 상점 / 우클릭: 해제)`}
+      >
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 26px)', gap: 2 }}>
+          {Array.from({ length: 6 }).map((_, idx) => {
+            const id = items[idx];
+            const item = id ? getItemSpec(id) : null;
+            return (
+              <button
+                key={idx}
+                type="button"
+                disabled={disabled}
+                onClick={() => !disabled && onOpenTargetShop()}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (!disabled && item) onRemoveAt(idx);
+                }}
+                title={
+                  disabled
+                    ? '적 챔피언 없음'
+                    : item
+                    ? `${item.name}\n좌클릭: 상점 열기 · 우클릭: 해제`
+                    : `${ownerLabel} 빈 슬롯 · 클릭하여 상점 열기`
+                }
+                className="hex-btn"
+                style={{
+                  width: 26,
+                  height: 26,
+                  borderRadius: 4,
+                  padding: 0,
+                  overflow: 'hidden',
+                  display: 'flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                  fontSize: 8,
+                  fontWeight: 800,
+                  color: item ? item.color : '#465366',
+                  borderColor: item ? item.color : 'rgba(200, 170, 110, 0.25)',
+                  cursor: disabled ? 'default' : 'pointer',
+                }}
+              >
+                {item ? (
+                  item.iconUrl ? (
+                    <img
+                      src={item.iconUrl}
+                      alt={item.name}
+                      style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                    />
+                  ) : (
+                    item.shortName.slice(0, 2)
+                  )
+                ) : (
+                  ''
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Dedicated Tall Boots Slot */}
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => !disabled && onOpenTargetShop()}
+          onContextMenu={(e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            if (!disabled && boot) onClearBoots();
+          }}
+          title={
+            disabled
+              ? '적 챔피언 없음'
+              : boot
+              ? `${boot.name} (${boot.desc})\n좌클릭: 상점 열기 · 우클릭: 해제`
+              : `${ownerLabel} 전용 신발 슬롯 · 클릭하여 상점 열기`
+          }
+          className="hex-btn"
+          style={{
+            width: 32,
+            height: 54,
+            borderRadius: 5,
+            padding: boot?.iconUrl ? 0 : 2,
+            overflow: 'hidden',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 2,
+            fontSize: 8,
+            fontWeight: 800,
+            color: boot ? boot.color : '#6d7a8c',
+            borderColor: boot ? boot.color : 'rgba(242, 201, 76, 0.32)',
+            cursor: disabled ? 'default' : 'pointer',
+            flexShrink: 0,
+          }}
+        >
+          {boot?.iconUrl ? (
+            <img
+              src={boot.iconUrl}
+              alt={boot.name}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          ) : (
+            <>
+              <Footprints size={11} />
+              <span>{boot ? boot.shortName.slice(0, 3) : '신발'}</span>
+            </>
+          )}
+        </button>
+      </div>
+    );
+  };
 
   if (collapsed) {
     return (
@@ -108,7 +256,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         top: 14,
         left: 14,
         zIndex: 25,
-        width: 280,
+        width: 294,
         maxHeight: 'calc(100vh - 30px)',
         overflowY: 'auto',
         borderRadius: 10,
@@ -240,12 +388,12 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
             marginBottom: 5,
           }}
         >
-          <span>챔피언 선택</span>
-          <span style={{ fontSize: 10, color: '#8e9bae', fontWeight: 500 }}>초상화 클릭</span>
+          <span>챔피언 · 룬 · 아이템</span>
+          <span style={{ fontSize: 10, color: '#8e9bae', fontWeight: 500 }}>클릭 설정</span>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 7 }}>
-          {/* Left Column: My Champion Portrait + My Rune Button */}
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+          {/* Left Column: My Champion Portrait + My Rune Button + My Item Slots */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <button
               onClick={onOpenPlayerPicker}
@@ -341,9 +489,20 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
               <Sparkles size={11} style={{ flexShrink: 0 }} />
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{playerKeystoneName}</span>
             </button>
+
+            {renderItemSetGrid(
+              settings.equippedItems,
+              settings.equippedBoots,
+              false,
+              'rgba(10, 200, 185, 0.42)',
+              onOpenShop,
+              onRemovePlayerItemAt,
+              onClearPlayerBoots,
+              '내 챔피언'
+            )}
           </div>
 
-          {/* Right Column: Enemy Champion Portrait + Enemy Rune Button */}
+          {/* Right Column: Enemy Champion Portrait + Enemy Rune Button + Enemy Item Slots */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
             <button
               onClick={settings.mode === 'sandbox' ? onOpenEnemyPicker : undefined}
@@ -490,6 +649,17 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
                   : '적 룬 없음'}
               </span>
             </button>
+
+            {renderItemSetGrid(
+              settings.enemyConfig.equippedItems,
+              settings.enemyConfig.equippedBoots,
+              settings.mode !== 'sandbox' || !settings.enemyConfig.enabled,
+              'rgba(232, 64, 87, 0.45)',
+              onOpenEnemyShop,
+              onRemoveEnemyItemAt,
+              onClearEnemyBoots,
+              '적 챔피언'
+            )}
           </div>
         </div>
 
