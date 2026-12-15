@@ -15,6 +15,7 @@ import {
   getChampionSpec,
   inferEnemyArchetype,
   loadLolDatabase,
+  normalizeRuneConfig,
   subscribeLolDb,
 } from './data/lolDb';
 import {
@@ -47,34 +48,10 @@ function loadInitialSettings(): GameSettings {
     const filteredItems = rawItems.filter((x) => x !== 'berserkers').slice(0, 6) as ItemId[];
     const migratedBoots: BootsId | null =
       parsed.equippedBoots !== undefined ? parsed.equippedBoots : hadBerserkers ? 'berserkers' : null;
-    const runes: RuneConfig = parsed.runes
-      ? {
-          ...DEFAULT_RUNES,
-          ...parsed.runes,
-          secondary: Array.isArray(parsed.runes.secondary)
-            ? parsed.runes.secondary.slice(0, 2)
-            : DEFAULT_RUNES.secondary,
-          shards:
-            Array.isArray(parsed.runes.shards) && parsed.runes.shards.length === 3
-              ? parsed.runes.shards
-              : DEFAULT_RUNES.shards,
-        }
-      : DEFAULT_RUNES;
-
-    const enemyRunes: RuneConfig = parsed.enemyConfig?.runes
-      ? {
-          ...DEFAULT_SETTINGS.enemyConfig.runes,
-          ...parsed.enemyConfig.runes,
-          secondary: Array.isArray(parsed.enemyConfig.runes.secondary)
-            ? parsed.enemyConfig.runes.secondary.slice(0, 2)
-            : DEFAULT_SETTINGS.enemyConfig.runes.secondary,
-          shards:
-            Array.isArray(parsed.enemyConfig.runes.shards) &&
-            parsed.enemyConfig.runes.shards.length === 3
-              ? parsed.enemyConfig.runes.shards
-              : DEFAULT_SETTINGS.enemyConfig.runes.shards,
-        }
-      : DEFAULT_SETTINGS.enemyConfig.runes;
+    const runes: RuneConfig = normalizeRuneConfig(parsed.runes ?? DEFAULT_RUNES);
+    const enemyRunes: RuneConfig = normalizeRuneConfig(
+      parsed.enemyConfig?.runes ?? DEFAULT_SETTINGS.enemyConfig.runes
+    );
 
     const enemyConfig: EnemyCustomConfig = parsed.enemyConfig
       ? {

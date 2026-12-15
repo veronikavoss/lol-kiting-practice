@@ -15,8 +15,14 @@ import {
   Swords,
   Trophy,
 } from 'lucide-react';
-import { getBootsSpec, getChampionSpec, getItemSpec } from '../data/lolDb';
-import { KEYSTONE_RUNES } from '../game/constants';
+import {
+  getBootsSpec,
+  getChampionSpec,
+  getItemSpec,
+  getRuneById,
+  getRuneIconUrl,
+  normalizeRuneConfig,
+} from '../data/lolDb';
 import { computeEnemyStats } from '../game/statCalculator';
 import { BootsId, GameRunState, GameSettings, ItemId } from '../types/game';
 
@@ -72,10 +78,12 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
     settings.enemyConfig.equippedItems,
     settings.enemyConfig.runes
   );
-  const playerKeystoneName =
-    KEYSTONE_RUNES.find((k) => k.id === settings.runes.keystone)?.name ?? '치명적 속도';
-  const enemyKeystoneName =
-    KEYSTONE_RUNES.find((k) => k.id === settings.enemyConfig.runes?.keystone)?.name ?? '집중 공격';
+  const playerRunes = normalizeRuneConfig(settings.runes);
+  const enemyRunes = normalizeRuneConfig(settings.enemyConfig.runes);
+  const playerKeystoneDef = getRuneById(playerRunes.primaryRunes[0]);
+  const enemyKeystoneDef = getRuneById(enemyRunes.primaryRunes[0]);
+  const playerKeystoneName = playerKeystoneDef?.name ?? '치명적 속도';
+  const enemyKeystoneName = enemyKeystoneDef?.name ?? '집중 공격';
 
   const renderItemSetGrid = (
     items: ItemId[],
@@ -486,7 +494,15 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
                 overflow: 'hidden',
               }}
             >
-              <Sparkles size={11} style={{ flexShrink: 0 }} />
+              {playerKeystoneDef ? (
+                <img
+                  src={getRuneIconUrl(playerKeystoneDef.icon)}
+                  alt={playerKeystoneName}
+                  style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
+                />
+              ) : (
+                <Sparkles size={11} style={{ flexShrink: 0 }} />
+              )}
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>{playerKeystoneName}</span>
             </button>
 
@@ -642,7 +658,15 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
                 overflow: 'hidden',
               }}
             >
-              <Sparkles size={11} style={{ flexShrink: 0 }} />
+              {settings.mode === 'sandbox' && settings.enemyConfig.enabled && enemyKeystoneDef ? (
+                <img
+                  src={getRuneIconUrl(enemyKeystoneDef.icon)}
+                  alt={enemyKeystoneName}
+                  style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
+                />
+              ) : (
+                <Sparkles size={11} style={{ flexShrink: 0 }} />
+              )}
               <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
                 {settings.mode === 'sandbox' && settings.enemyConfig.enabled
                   ? enemyKeystoneName

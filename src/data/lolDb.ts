@@ -1,4 +1,5 @@
 import merakiRaw from './merakiStats.json';
+import runesFallbackRaw from './runesFallback.json';
 import {
   BOOTS_CATALOG,
   CHAMPION_SPECS,
@@ -8,10 +9,181 @@ import {
 import {
   BootsSpec,
   ChampionSpec,
+  CombatRuneId,
   EnemyArchetype,
   ItemPassiveKey,
   ItemSpec,
+  KeystoneRuneId,
+  LegendRuneId,
+  RuneConfig,
+  SecondaryRuneId,
+  ShardRow1Id,
+  ShardRow2Id,
+  ShardRow3Id,
 } from '../types/game';
+
+export interface RuneEntryDef {
+  id: number;
+  key: string;
+  name: string;
+  icon: string;
+  shortDesc: string;
+}
+
+export interface RuneTreeDef {
+  id: number;
+  key: string;
+  name: string;
+  icon: string;
+  slots: Array<{ runes: RuneEntryDef[] }>;
+}
+
+const RUNE_TREE_ORDER = [8000, 8100, 8200, 8400, 8300];
+
+export const RUNE_TREE_COLORS: Record<number, string> = {
+  8000: '#c8aa6e', // 정밀 (Precision)
+  8100: '#d4425c', // 지배 (Domination)
+  8200: '#7b8cff', // 마법 (Sorcery)
+  8400: '#62c47b', // 결의 (Resolve)
+  8300: '#49c5d6', // 영감 (Inspiration)
+};
+
+export const STAT_SHARD_ICONS: Record<string, string> = {
+  ad: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAdaptiveForceIcon.png',
+  as: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsAttackSpeedIcon.png',
+  ah: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsCDRScalingIcon.png',
+  ms: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsMovementSpeedIcon.png',
+  hp_flat: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthPlusIcon.png',
+  hp_scale: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsHealthScalingIcon.png',
+  tenacity: 'https://ddragon.leagueoflegends.com/cdn/img/perk-images/StatMods/StatModsTenacityIcon.png',
+};
+
+let runeTreesCache: RuneTreeDef[] = (runesFallbackRaw as RuneTreeDef[]).slice();
+const runeByIdMap = new Map<number, RuneEntryDef>();
+const runeTreeByIdMap = new Map<number, RuneTreeDef>();
+
+function rebuildRuneIndexes(trees: RuneTreeDef[]): void {
+  runeTreesCache = [...trees].sort(
+    (a, b) => RUNE_TREE_ORDER.indexOf(a.id) - RUNE_TREE_ORDER.indexOf(b.id)
+  );
+  runeByIdMap.clear();
+  runeTreeByIdMap.clear();
+  for (const t of runeTreesCache) {
+    runeTreeByIdMap.set(t.id, t);
+    for (const slot of t.slots) {
+      for (const r of slot.runes) {
+        runeByIdMap.set(r.id, r);
+      }
+    }
+  }
+}
+
+rebuildRuneIndexes(runeTreesCache);
+
+export function getRuneTrees(): RuneTreeDef[] {
+  return runeTreesCache;
+}
+
+export function getRuneTreeById(id: number): RuneTreeDef | undefined {
+  return runeTreeByIdMap.get(id);
+}
+
+export function getRuneById(id: number): RuneEntryDef | undefined {
+  return runeByIdMap.get(id);
+}
+
+export function getRuneIconUrl(iconPath: string): string {
+  if (!iconPath) return '';
+  if (iconPath.startsWith('http')) return iconPath;
+  return `https://ddragon.leagueoflegends.com/cdn/img/${iconPath}`;
+}
+
+export function syncLegacyRuneMirrors(
+  primaryTreeId: number,
+  primaryRunes: [number, number, number, number],
+  secondaryTreeId: number,
+  secondaryRunes: [number, number],
+  shards: [ShardRow1Id, ShardRow2Id, ShardRow3Id]
+): RuneConfig {
+  const allIds = new Set<number>([...primaryRunes, ...secondaryRunes]);
+  const ksId = primaryRunes[0];
+
+  let keystone: KeystoneRuneId = 'lethal_tempo';
+  if (ksId === 8005) keystone = 'pta';
+  else if (ksId === 8021) keystone = 'fleet';
+  else if (ksId === 9923) keystone = 'hail_of_blades';
+  else if (ksId === 8008) keystone = 'lethal_tempo';
+
+  let legend: LegendRuneId = 'alacrity';
+  if (allIds.has(9103)) legend = 'bloodline';
+  else if (allIds.has(9105)) legend = 'haste';
+  else if (allIds.has(9104)) legend = 'alacrity';
+
+  let combat: CombatRuneId = 'coup_de_grace';
+  if (allIds.has(8017)) combat = 'cut_down';
+  else if (allIds.has(8299)) combat = 'last_stand';
+  else if (allIds.has(8014)) combat = 'coup_de_grace';
+
+  const secondary: SecondaryRuneId[] = [];
+  if (allIds.has(8275)) secondary.push('nimbus_cloak');
+  if (allIds.has(8234)) secondary.push('celerity');
+  if (allIds.has(8236)) secondary.push('gathering_storm');
+  if (allIds.has(8139)) secondary.push('taste_of_blood');
+
+  return {
+    primaryTreeId,
+    primaryRunes,
+    secondaryTreeId,
+    secondaryRunes,
+    shards,
+    keystone,
+    legend,
+    combat,
+    secondary,
+  };
+}
+
+export function normalizeRuneConfig(raw?: Partial<RuneConfig> | null): RuneConfig {
+  const defaultShards: [ShardRow1Id, ShardRow2Id, ShardRow3Id] = ['as', 'ad', 'hp_scale'];
+  const shards: [ShardRow1Id, ShardRow2Id, ShardRow3Id] =
+    Array.isArray(raw?.shards) && raw.shards.length === 3
+      ? (raw.shards as [ShardRow1Id, ShardRow2Id, ShardRow3Id])
+      : defaultShards;
+
+  if (
+    raw &&
+    typeof raw.primaryTreeId === 'number' &&
+    Array.isArray(raw.primaryRunes) &&
+    raw.primaryRunes.length === 4 &&
+    typeof raw.secondaryTreeId === 'number' &&
+    Array.isArray(raw.secondaryRunes) &&
+    raw.secondaryRunes.length === 2
+  ) {
+    return syncLegacyRuneMirrors(
+      raw.primaryTreeId,
+      raw.primaryRunes as [number, number, number, number],
+      raw.secondaryTreeId,
+      raw.secondaryRunes as [number, number],
+      shards
+    );
+  }
+
+  // Migrate legacy-only configs seamlessly
+  const ks = raw?.keystone ?? 'lethal_tempo';
+  if (ks === 'hail_of_blades') {
+    return syncLegacyRuneMirrors(8100, [9923, 8139, 8140, 8135], 8000, [9104, 8014], shards);
+  }
+  const ksNum = ks === 'pta' ? 8005 : ks === 'fleet' ? 8021 : 8008;
+  const legNum = raw?.legend === 'bloodline' ? 9103 : raw?.legend === 'haste' ? 9105 : 9104;
+  const combNum = raw?.combat === 'cut_down' ? 8017 : raw?.combat === 'last_stand' ? 8299 : 8014;
+  const secList = raw?.secondary ?? ['nimbus_cloak', 'gathering_storm'];
+  if (secList.includes('taste_of_blood') && !secList.includes('nimbus_cloak') && !secList.includes('celerity')) {
+    return syncLegacyRuneMirrors(8000, [ksNum, 9111, legNum, combNum], 8100, [8139, 8135], shards);
+  }
+  const s1 = secList.includes('nimbus_cloak') ? 8275 : 8226;
+  const s2 = secList.includes('celerity') ? 8234 : 8236;
+  return syncLegacyRuneMirrors(8000, [ksNum, 9111, legNum, combNum], 8200, [s1, s2], shards);
+}
 
 interface MerakiEntry {
   id: number;
@@ -382,10 +554,33 @@ export async function loadLolDatabase(): Promise<LolDbStatus> {
       const versions: string[] = await versResp.json();
       const version = versions[0] || '16.1.1';
 
-      const [champResp, itemResp] = await Promise.all([
+      const [champResp, itemResp, runeResp] = await Promise.all([
         fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/ko_KR/champion.json`),
         fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/ko_KR/item.json`),
+        fetch(`https://ddragon.leagueoflegends.com/cdn/${version}/data/ko_KR/runesReforged.json`),
       ]);
+
+      if (runeResp.ok) {
+        const rawTrees = (await runeResp.json()) as RuneTreeDef[];
+        if (Array.isArray(rawTrees) && rawTrees.length > 0) {
+          const cleaned: RuneTreeDef[] = rawTrees.map((t) => ({
+            id: t.id,
+            key: t.key,
+            name: t.name,
+            icon: t.icon,
+            slots: (t.slots || []).map((s) => ({
+              runes: (s.runes || []).map((r) => ({
+                id: r.id,
+                key: r.key,
+                name: r.name,
+                icon: r.icon,
+                shortDesc: stripItemHtml(r.shortDesc || ''),
+              })),
+            })),
+          }));
+          rebuildRuneIndexes(cleaned);
+        }
+      }
 
       if (champResp.ok) {
         const champJson = await champResp.json();

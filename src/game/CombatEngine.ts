@@ -131,7 +131,7 @@ export class CombatEngine {
 
     const celerityBoost = rune.hasCelerity ? 1.07 : 1.0;
     const baseMs = s.useManualStatOverride ? s.moveSpeed : scaled.ms;
-    let ms = (baseMs + bonus.msFlat) * (1 + (bonus.msPct + rune.msPct) / 100);
+    let ms = (baseMs + bonus.msFlat + rune.msFlat) * (1 + (bonus.msPct + rune.msPct) / 100);
     if (p.jinxExcitedTimer > 0) ms *= 1 + 0.7 * celerityBoost;
     if (p.ghostTimer > 0) ms *= 1 + 0.4 * celerityBoost;
     if (p.fleetMsTimer > 0) ms *= 1 + 0.2 * celerityBoost;
@@ -153,8 +153,8 @@ export class CombatEngine {
 
     const vayneBonusAd = p.championId === 'vayne' && p.vayneRActiveTimer > 0 ? 45 : 0;
     const genericRBonusAd = !spec.isSignature && p.genericRBuffTimer > 0 ? 30 : 0;
-    const armor = Math.round(scaled.armor + bonus.armor + p.terminusLightStacks * 8);
-    const mr = Math.round(scaled.mr + bonus.mr + p.terminusLightStacks * 8);
+    const armor = Math.round(scaled.armor + bonus.armor + rune.armor + p.terminusLightStacks * 8);
+    const mr = Math.round(scaled.mr + bonus.mr + rune.mr + p.terminusLightStacks * 8);
     const maxHp = Math.round(scaled.maxHp + bonus.hp + rune.bonusHp);
     const maxMp = Math.round(scaled.maxMp + bonus.mp);
 

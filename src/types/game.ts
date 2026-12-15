@@ -60,11 +60,16 @@ export type ShardRow2Id = 'ms' | 'ad' | 'hp_flat';
 export type ShardRow3Id = 'hp_scale' | 'tenacity' | 'hp_flat';
 
 export interface RuneConfig {
+  primaryTreeId: number;
+  primaryRunes: [number, number, number, number];
+  secondaryTreeId: number;
+  secondaryRunes: [number, number];
+  shards: [ShardRow1Id, ShardRow2Id, ShardRow3Id];
+  // Derived mirrors for combat engine compatibility
   keystone: KeystoneRuneId;
   legend: LegendRuneId;
   combat: CombatRuneId;
   secondary: SecondaryRuneId[];
-  shards: [ShardRow1Id, ShardRow2Id, ShardRow3Id];
 }
 
 export interface ItemSpec {

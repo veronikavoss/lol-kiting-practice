@@ -192,9 +192,12 @@ export function computeResistanceMultiplier(
 export interface RuneBonusTotals {
   ad: number;
   asPct: number;
+  msFlat: number;
   msPct: number;
   lifestealPct: number;
   bonusHp: number;
+  armor: number;
+  mr: number;
   abilityHaste: number;
   tenacityPct: number;
   slowResistPct: number;
@@ -207,9 +210,12 @@ export function computeRuneBonuses(runes?: RuneConfig | null): RuneBonusTotals {
   const out: RuneBonusTotals = {
     ad: 0,
     asPct: 0,
+    msFlat: 0,
     msPct: 0,
     lifestealPct: 0,
     bonusHp: 0,
+    armor: 0,
+    mr: 0,
     abilityHaste: 0,
     tenacityPct: 0,
     slowResistPct: 0,
@@ -219,23 +225,98 @@ export function computeRuneBonuses(runes?: RuneConfig | null): RuneBonusTotals {
   };
   if (!runes) return out;
 
-  if (runes.legend === 'alacrity') out.asPct += 18;
-  else if (runes.legend === 'bloodline') {
-    out.lifestealPct += 6;
-    out.bonusHp += 85;
-  } else if (runes.legend === 'haste') {
-    out.abilityHaste += 15;
-  }
+  const hasOfficialIds =
+    Array.isArray(runes.primaryRunes) && runes.primaryRunes.length === 4;
 
-  for (const sec of runes.secondary || []) {
-    if (sec === 'nimbus_cloak') out.hasNimbus = true;
-    else if (sec === 'celerity') {
+  if (hasOfficialIds) {
+    const ids = new Set<number>([...runes.primaryRunes, ...(runes.secondaryRunes || [])]);
+
+    // Keystones with stat bonuses (active proc keystones like LT/PTA/Fleet/HoB run in CombatEngine/EnemyAI)
+    if (ids.has(8010)) {
+      // 정복자 (Conqueror)
+      out.ad += 24;
+      out.lifestealPct += 5;
+    } else if (ids.has(8437)) {
+      // 착취의 손아귀 (Grasp)
+      out.bonusHp += 120;
+    } else if (ids.has(8439)) {
+      // 여진 (Aftershock)
+      out.armor += 18;
+      out.mr += 18;
+    }
+
+    // Precision (정밀) sub-runes
+    if (ids.has(9101)) out.lifestealPct += 2; // 생명 흡수
+    if (ids.has(9104)) out.asPct += 18; // 전설: 민첩함
+    if (ids.has(9103)) {
+      out.lifestealPct += 6;
+      out.bonusHp += 85; // 전설: 핏빛 길
+    }
+    if (ids.has(9105)) out.abilityHaste += 15; // 전설: 가속
+
+    // Domination (지배) sub-runes
+    if (ids.has(8139)) out.hasTasteOfBlood = true; // 피의 맛
+    if (ids.has(8143)) out.ad += 10; // 돌발 일격
+    if (ids.has(8105)) out.msPct += 4; // 끈질긴 사냥꾼
+    if (ids.has(8106)) out.abilityHaste += 10; // 궁극의 사냥꾼
+
+    // Sorcery (마법) sub-runes
+    if (ids.has(8275)) out.hasNimbus = true; // 빛의 망토
+    if (ids.has(8210)) out.abilityHaste += 10; // 깨달음
+    if (ids.has(8234)) {
       out.hasCelerity = true;
-      out.msPct += 3;
-    } else if (sec === 'gathering_storm') {
-      out.ad += 28;
-    } else if (sec === 'taste_of_blood') {
-      out.hasTasteOfBlood = true;
+      out.msPct += 3; // 기민함
+    }
+    if (ids.has(8233)) out.ad += 18; // 절대 집중
+    if (ids.has(8236)) out.ad += 28; // 폭풍의 결집
+    if (ids.has(8232)) out.msFlat += 10; // 물 위를 걷는 자
+
+    // Resolve (결의) sub-runes
+    if (ids.has(8429)) {
+      out.armor += 12;
+      out.mr += 12; // 사전 준비
+    }
+    if (ids.has(8444)) out.bonusHp += 60; // 재생의 바람
+    if (ids.has(8473)) {
+      out.armor += 6;
+      out.mr += 6; // 뼈 방패
+    }
+    if (ids.has(8451)) out.bonusHp += 160; // 과잉성장
+    if (ids.has(8242)) {
+      out.armor += 8;
+      out.mr += 8;
+      out.tenacityPct += 10; // 불굴의 의지
+    }
+
+    // Inspiration (영감) sub-runes
+    if (ids.has(8304)) out.msFlat += 10; // 마법의 신발
+    if (ids.has(8345)) out.bonusHp += 90; // 비스킷 배달
+    if (ids.has(8347)) out.abilityHaste += 15; // 우주적 통찰력
+    if (ids.has(8410)) out.msPct += 4; // 쾌속 접근
+    if (ids.has(8316)) {
+      out.ad += 12;
+      out.abilityHaste += 5; // 다재다능
+    }
+  } else {
+    // Legacy fallback
+    if (runes.legend === 'alacrity') out.asPct += 18;
+    else if (runes.legend === 'bloodline') {
+      out.lifestealPct += 6;
+      out.bonusHp += 85;
+    } else if (runes.legend === 'haste') {
+      out.abilityHaste += 15;
+    }
+
+    for (const sec of runes.secondary || []) {
+      if (sec === 'nimbus_cloak') out.hasNimbus = true;
+      else if (sec === 'celerity') {
+        out.hasCelerity = true;
+        out.msPct += 3;
+      } else if (sec === 'gathering_storm') {
+        out.ad += 28;
+      } else if (sec === 'taste_of_blood') {
+        out.hasTasteOfBlood = true;
+      }
     }
   }
 
@@ -287,13 +368,13 @@ export function computeEnemyStats(
   const rune = computeRuneBonuses(runes);
   const totalBonusAsPct = base.levelBonusAsPct + items.asPct + rune.asPct;
   const as = Math.max(0.55, Math.min(4.5, base.baseAs + base.asRatio * (totalBonusAsPct / 100)));
-  const ms = Math.round((base.ms + items.msFlat) * (1 + (items.msPct + rune.msPct) / 100));
+  const ms = Math.round((base.ms + items.msFlat + rune.msFlat) * (1 + (items.msPct + rune.msPct) / 100));
   return {
     maxHp: Math.round(base.maxHp + items.hp + rune.bonusHp),
     ad: Math.round(base.ad + items.ad + rune.ad),
     ap: Math.round(items.ap),
-    armor: Math.round(base.armor + items.armor),
-    mr: Math.round(base.mr + items.mr),
+    armor: Math.round(base.armor + items.armor + rune.armor),
+    mr: Math.round(base.mr + items.mr + rune.mr),
     as,
     ms,
     rangeLol: base.rangeLol,

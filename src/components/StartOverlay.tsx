@@ -1,7 +1,6 @@
 import React from 'react';
 import { Ban, Play, RotateCcw, Shield, ShoppingBag, Swords, Users } from 'lucide-react';
-import { getChampionSpec, getLolDbStatus } from '../data/lolDb';
-import { KEYSTONE_RUNES } from '../game/constants';
+import { getChampionSpec, getLolDbStatus, getRuneById, normalizeRuneConfig } from '../data/lolDb';
 import { computeEnemyStats } from '../game/statCalculator';
 import { GameSettings, HudSnapshot } from '../types/game';
 
@@ -35,8 +34,8 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
     settings.enemyConfig.equippedItems,
     settings.enemyConfig.runes
   );
-  const enemyKeystone =
-    KEYSTONE_RUNES.find((k) => k.id === settings.enemyConfig.runes?.keystone)?.name ?? '집중 공격';
+  const enemyRunes = normalizeRuneConfig(settings.enemyConfig.runes);
+  const enemyKeystone = getRuneById(enemyRunes.primaryRunes[0])?.name ?? '집중 공격';
   const dbStatus = getLolDbStatus();
 
   if (hud.gameState === 'playing') {

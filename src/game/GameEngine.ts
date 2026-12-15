@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { getChampionSpec, normalizeChampionId, subscribeLolDb } from '../data/lolDb';
+import { getChampionSpec, normalizeChampionId, normalizeRuneConfig, subscribeLolDb } from '../data/lolDb';
 import {
   BootsId,
   ChallengeRecord,
@@ -85,17 +85,9 @@ export class GameEngine {
       enemyConfig: {
         ...initialSettings.enemyConfig,
         equippedItems: [...initialSettings.enemyConfig.equippedItems],
-        runes: {
-          ...initialSettings.enemyConfig.runes,
-          secondary: [...initialSettings.enemyConfig.runes.secondary],
-          shards: [...initialSettings.enemyConfig.runes.shards] as GameSettings['runes']['shards'],
-        },
+        runes: normalizeRuneConfig(initialSettings.enemyConfig.runes),
       },
-      runes: {
-        ...initialSettings.runes,
-        secondary: [...initialSettings.runes.secondary],
-        shards: [...initialSettings.runes.shards] as GameSettings['runes']['shards'],
-      },
+      runes: normalizeRuneConfig(initialSettings.runes),
     };
     this.onHudUpdate = onHudUpdate;
     this.challengeRecords = TelemetryTracker.loadChallengeRecords();
