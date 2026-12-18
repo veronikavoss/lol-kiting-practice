@@ -126,6 +126,7 @@ export interface KeyBindings {
   spellF: string;
   toggleCameraLock: string;
   centerCamera: string;
+  spawnDummy: string;
 }
 
 export interface GameSettings {
@@ -300,6 +301,8 @@ export interface HudSnapshot {
   cameraLocked: boolean;
   attackMoveTargeting: boolean;
   pendingSkillSlot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F' | null;
+  dummyCount: number;
+  dummyPlacingMode: boolean;
   fps: number;
   telemetry: TelemetrySnapshot;
   mode: GameMode;

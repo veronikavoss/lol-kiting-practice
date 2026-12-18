@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { getChampionSpec } from '../data/lolDb';
 import { EnemyArchetype, EnemyCustomConfig, GameSettings } from '../types/game';
-import { ARENA_HALF_SIZE, LOL_SCALE } from './constants';
+import { ARENA_HALF_SIZE, LOL_SCALE, MAX_DUMMIES } from './constants';
 import { EnemyChampEntity, PlayerEntity } from './entities';
 import { animateUnitModel, createEnemyModel } from './ModelFactory';
 import { computeEnemyStats } from './statCalculator';
@@ -58,9 +58,8 @@ export class EnemyAIManager {
       }
     }
 
-    // 2. Sync Built-in Preset Enemies & Dummy (excluding custom enemies)
-    const desired: Array<{ archetype: EnemyArchetype | 'dummy'; active: boolean }> = [
-      { archetype: 'dummy', active: settings.spawnDummy },
+    // 2. Sync Built-in Preset Enemies (dummies are placed interactively via cursor up to MAX_DUMMIES)
+    const desired: Array<{ archetype: EnemyArchetype; active: boolean }> = [
       { archetype: 'bruiser', active: settings.spawnBruiser },
       { archetype: 'mage', active: settings.spawnMage },
       { archetype: 'adc', active: settings.spawnAdc },
@@ -72,6 +71,38 @@ export class EnemyAIManager {
         this.spawnEnemy(item.archetype, 1);
       } else if (!item.active && existing) {
         this.removeEnemy(existing);
+      }
+    }
+
+    // Keep all placed dummies synced with the shared champion level
+    this.syncDummyLevels(settings.playerLevel ?? 18);
+  }
+
+  public getDummyCount(): number {
+    return this.enemies.filter((e) => e.archetype === 'dummy' && e.alive).length;
+  }
+
+  public placeDummyAt(x: number, z: number, level: number): boolean {
+    if (this.getDummyCount() >= MAX_DUMMIES) return false;
+    const cx = this.clampCoord(x);
+    const cz = this.clampCoord(z);
+    this.spawnEnemy('dummy', 1, cx, cz, level);
+    return true;
+  }
+
+  public clearDummies(): void {
+    const dummies = this.enemies.filter((e) => e.archetype === 'dummy');
+    for (const d of dummies) {
+      this.scene.remove(d.mesh);
+    }
+    this.enemies = this.enemies.filter((e) => e.archetype !== 'dummy');
+  }
+
+  public syncDummyLevels(level: number): void {
+    const clamped = Math.max(1, Math.min(18, Math.round(level)));
+    for (const e of this.enemies) {
+      if (e.archetype === 'dummy') {
+        e.level = clamped;
       }
     }
   }
@@ -249,7 +280,8 @@ export class EnemyAIManager {
     archetype: EnemyArchetype | 'dummy',
     waveScale = 1,
     customX?: number,
-    customZ?: number
+    customZ?: number,
+    customLevel?: number
   ): void {
     const posMap: Record<EnemyArchetype | 'dummy', [number, number]> = {
       dummy: [3.2, -3.2],
@@ -318,7 +350,7 @@ export class EnemyAIManager {
       team: 'red',
       label: specMap.label,
       archetype,
-      level: 11,
+      level: customLevel ?? 11,
       x,
       z,
       vx: 0,

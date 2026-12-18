@@ -25,6 +25,11 @@ const KEY_ITEMS: Array<{ key: keyof KeyBindings; label: string; desc: string }> 
   { key: 'spellF', label: '소환사 주문 F (점멸)', desc: '커서 방향 순간이동' },
   { key: 'toggleCameraLock', label: '카메라 잠금 토글', desc: '기본 Y' },
   { key: 'centerCamera', label: '내 챔피언 중심 (홀드)', desc: '기본 Space' },
+  {
+    key: 'spawnDummy',
+    label: '훈련 허수아비 배치',
+    desc: '커서에 투명 허수아비 표시 후 좌클릭 생성 (최대 5마리, 기본 T)',
+  },
 ];
 
 export const KeybindModal: React.FC<KeybindModalProps> = ({

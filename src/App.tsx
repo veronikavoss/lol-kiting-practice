@@ -22,6 +22,7 @@ import {
   DEFAULT_KEYBINDS,
   DEFAULT_RUNES,
   DEFAULT_SETTINGS,
+  formatKeyCodeLabel,
   KEYBIND_STORAGE_KEY,
   SETTINGS_STORAGE_KEY,
 } from './game/constants';
@@ -86,6 +87,7 @@ function loadInitialSettings(): GameSettings {
     return {
       ...DEFAULT_SETTINGS,
       ...parsed,
+      spawnDummy: false,
       spawnBruiser: false,
       spawnMage: false,
       spawnAdc: false,
@@ -405,6 +407,11 @@ export function App() {
         onOpenEnemyRunes={(slot) => setRuneTarget({ type: 'enemy', slot })}
         onOpenPlayerPicker={() => setChampPickerTarget('player')}
         onOpenEnemyPicker={(slot) => setChampPickerTarget({ type: 'enemy', slot })}
+        dummyCount={hud?.dummyCount ?? 0}
+        dummyPlacingMode={hud?.dummyPlacingMode ?? false}
+        spawnDummyKeyLabel={formatKeyCodeLabel(keybinds.spawnDummy)}
+        onToggleDummyPlacement={() => engineRef.current?.toggleDummyPlacement()}
+        onClearDummies={() => engineRef.current?.clearDummies()}
       />
 
       {/* Start Gate / Ready Lobby Overlay */}

@@ -281,6 +281,41 @@ export function createPlayerModel(
   return root;
 }
 
+export function createDummyGhostModel(): THREE.Group {
+  const ghost = createEnemyModel('dummy');
+  ghost.traverse((child) => {
+    const mesh = child as THREE.Mesh;
+    if (mesh.isMesh) {
+      mesh.castShadow = false;
+      mesh.receiveShadow = false;
+      const mat = (mesh.material as THREE.Material).clone();
+      mat.transparent = true;
+      mat.opacity = 0.48;
+      mat.depthWrite = false;
+      if ('emissive' in mat && mat instanceof THREE.MeshStandardMaterial) {
+        mat.emissive.setHex(0xf2c94c);
+        mat.emissiveIntensity = 0.35;
+      }
+      mesh.material = mat;
+    }
+  });
+  const outerRing = new THREE.Mesh(
+    new THREE.RingGeometry(0.62, 0.72, 28),
+    new THREE.MeshBasicMaterial({
+      color: 0xf2c94c,
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.75,
+      depthWrite: false,
+    })
+  );
+  outerRing.rotation.x = -Math.PI / 2;
+  outerRing.position.y = 0.05;
+  ghost.add(outerRing);
+  ghost.visible = false;
+  return ghost;
+}
+
 export function createEnemyModel(archetype: EnemyArchetype | 'dummy'): THREE.Group {
   const root = new THREE.Group();
 

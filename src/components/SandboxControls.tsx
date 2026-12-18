@@ -11,6 +11,7 @@ import {
   Sliders,
   Sparkles,
   Swords,
+  Trash2,
   Trophy,
 } from 'lucide-react';
 import {
@@ -40,6 +41,11 @@ interface SandboxControlsProps {
   onOpenEnemyRunes: (slotIndex: number) => void;
   onOpenPlayerPicker: () => void;
   onOpenEnemyPicker: (slotIndex: number) => void;
+  dummyCount: number;
+  dummyPlacingMode: boolean;
+  spawnDummyKeyLabel: string;
+  onToggleDummyPlacement: () => void;
+  onClearDummies: () => void;
 }
 
 export const SandboxControls: React.FC<SandboxControlsProps> = ({
@@ -59,6 +65,11 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
   onOpenEnemyRunes,
   onOpenPlayerPicker,
   onOpenEnemyPicker,
+  dummyCount,
+  dummyPlacingMode,
+  spawnDummyKeyLabel,
+  onToggleDummyPlacement,
+  onClearDummies,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
   const [enemyFlyoutOpen, setEnemyFlyoutOpen] = useState(false);
@@ -780,13 +791,55 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         >
           <div style={{ fontSize: 10, color: '#9aa8b8' }}>추가 스폰 대상 및 훈련 옵션</div>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-            <button
-              onClick={() => onUpdateSettings({ spawnDummy: !settings.spawnDummy })}
-              className={`hex-btn ${settings.spawnDummy ? 'hex-btn-active' : ''}`}
-              style={{ padding: '5px 6px', borderRadius: 5, fontSize: 11, fontWeight: 600 }}
-            >
-              훈련 허수아비
-            </button>
+            <div style={{ display: 'flex', gap: 3, minWidth: 0 }}>
+              <button
+                type="button"
+                onClick={onToggleDummyPlacement}
+                onContextMenu={(e) => {
+                  e.preventDefault();
+                  e.stopPropagation();
+                  if (dummyCount > 0) onClearDummies();
+                }}
+                title={`좌클릭: 커서 허수아비 배치 모드 [${spawnDummyKeyLabel}] (${dummyCount}/5)\n배치 모드에서 전장을 좌클릭하면 생성 · 우클릭: 전체 제거`}
+                className={`hex-btn ${dummyPlacingMode ? 'hex-btn-gold-active' : dummyCount > 0 ? 'hex-btn-active' : ''}`}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  padding: '5px 5px',
+                  borderRadius: 5,
+                  fontSize: 10.5,
+                  fontWeight: 700,
+                  whiteSpace: 'nowrap',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                }}
+              >
+                {dummyPlacingMode
+                  ? `배치 중 (${dummyCount}/5)`
+                  : `허수아비 [${spawnDummyKeyLabel}] ${dummyCount}/5`}
+              </button>
+              {dummyCount > 0 && (
+                <button
+                  type="button"
+                  onClick={onClearDummies}
+                  title="배치된 허수아비 전체 제거"
+                  className="hex-btn"
+                  style={{
+                    width: 24,
+                    padding: 0,
+                    borderRadius: 5,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    borderColor: 'rgba(232, 64, 87, 0.45)',
+                    color: '#ff7b89',
+                    flexShrink: 0,
+                  }}
+                >
+                  <Trash2 size={11} />
+                </button>
+              )}
+            </div>
             <button
               onClick={() => onUpdateSettings({ minionWaveEnabled: !settings.minionWaveEnabled })}
               className={`hex-btn ${settings.minionWaveEnabled ? 'hex-btn-gold-active' : ''}`}

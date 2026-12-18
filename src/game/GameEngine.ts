@@ -14,13 +14,13 @@ import {
 import { AudioEngine } from './AudioEngine';
 import { CameraController } from './CameraController';
 import { CombatEngine, computeItemBonuses, computeRuneBonuses } from './CombatEngine';
-import { LOL_SCALE, SUMMONER_SPELLS } from './constants';
+import { ARENA_HALF_SIZE, LOL_SCALE, MAX_DUMMIES, SUMMONER_SPELLS } from './constants';
 import { EnemyAIManager } from './EnemyAI';
 import { EnemyChampEntity, FloatingTextItem, PlayerEntity, SimUnit } from './entities';
 import { InputManager } from './InputManager';
 import { buildMidlaneArena } from './MapBuilder';
 import { MinionSystem } from './MinionSystem';
-import { animateUnitModel, createPlayerModel } from './ModelFactory';
+import { animateUnitModel, createDummyGhostModel, createPlayerModel } from './ModelFactory';
 import { computeChampionStatsAtLevel } from './statCalculator';
 import { TelemetryTracker } from './TelemetryTracker';
 import { VfxManager } from './VfxManager';
@@ -35,6 +35,7 @@ export class GameEngine {
   private scene: THREE.Scene;
   private cameraCtrl: CameraController;
   private crystals: THREE.Object3D[] = [];
+  private dummyGhostMesh: THREE.Group;
 
   private audio = new AudioEngine();
   private telemetry = new TelemetryTracker();
@@ -119,6 +120,8 @@ export class GameEngine {
 
     this.minions = new MinionSystem(this.scene, this.vfx);
     this.enemyAI = new EnemyAIManager(this.scene, this.vfx);
+    this.dummyGhostMesh = createDummyGhostModel();
+    this.scene.add(this.dummyGhostMesh);
 
     this.combat = new CombatEngine({
       player: this.player,
@@ -175,6 +178,12 @@ export class GameEngine {
         onUnlockAudio: () => {
           this.audio.unlock();
         },
+        onPlaceDummy: (x, z) => {
+          this.handlePlaceDummyAt(x, z);
+        },
+        onToggleDummyPlacement: () => {
+          this.toggleDummyPlacement();
+        },
       }
     );
 
@@ -208,10 +217,60 @@ export class GameEngine {
     this.emitHudSnapshot();
   }
 
+  public toggleDummyPlacement(): void {
+    if (this.settings.mode !== 'sandbox') return;
+    this.audio.unlock();
+    if (this.input.isDummyPlacing) {
+      this.input.isDummyPlacing = false;
+      this.emitHudSnapshot();
+      return;
+    }
+    if (this.enemyAI.getDummyCount() >= MAX_DUMMIES) {
+      this.addFloatingText(
+        this.player.x,
+        2.3,
+        this.player.z,
+        `허수아비 최대 ${MAX_DUMMIES}마리!`,
+        '#f2c94c',
+        1.05
+      );
+      this.emitHudSnapshot();
+      return;
+    }
+    this.input.isDummyPlacing = true;
+    this.input.isAttackMoveAiming = false;
+    this.input.pendingSkillSlot = null;
+    this.emitHudSnapshot();
+  }
+
+  public clearDummies(): void {
+    this.enemyAI.clearDummies();
+    this.input.isDummyPlacing = false;
+    this.emitHudSnapshot();
+  }
+
+  private handlePlaceDummyAt(x: number, z: number): void {
+    if (this.settings.mode !== 'sandbox') return;
+    const cx = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, x));
+    const cz = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, z));
+    const level = this.settings.playerLevel ?? 18;
+    const ok = this.enemyAI.placeDummyAt(cx, cz, level);
+    if (ok) {
+      const cnt = this.enemyAI.getDummyCount();
+      this.audio.playMoveClick(false);
+      this.vfx.spawnBurst(cx, 0.7, cz, 0xf2c94c, 12, 4.0);
+      this.addFloatingText(cx, 2.2, cz, `허수아비 Lv.${level} (${cnt}/${MAX_DUMMIES})`, '#f2c94c', 1.0);
+    } else {
+      this.addFloatingText(cx, 2.2, cz, `허수아비 최대 ${MAX_DUMMIES}마리!`, '#ff7b89', 1.05);
+    }
+    this.emitHudSnapshot();
+  }
+
   public pauseToReady(): void {
     this.gameState = 'ready';
     this.input.pendingSkillSlot = null;
     this.input.isAttackMoveAiming = false;
+    this.input.isDummyPlacing = false;
     this.applyModeSetup();
     this.emitHudSnapshot();
   }
@@ -422,10 +481,12 @@ export class GameEngine {
 
     if (partial.playerLevel !== undefined) {
       this.syncPlayerStats(this.gameState === 'ready');
+      this.enemyAI.syncDummyLevels(this.settings.playerLevel);
     }
 
     if (partial.mode && partial.mode !== prevMode) {
       this.gameState = 'ready';
+      this.input.isDummyPlacing = false;
       this.applyModeSetup();
     } else if (this.settings.mode === 'sandbox') {
       this.enemyAI.syncSandboxRoster(this.settings, this.gameState === 'ready');
@@ -736,6 +797,18 @@ export class GameEngine {
       this.player.hitFlashTimer > 0
     );
 
+    // Update translucent Target Dummy cursor ghost preview
+    const showDummyGhost =
+      this.settings.mode === 'sandbox' &&
+      this.input.isDummyPlacing &&
+      !this.input.pointerOverHud;
+    this.dummyGhostMesh.visible = showDummyGhost;
+    if (showDummyGhost) {
+      const gx = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, this.input.cursorWorldX));
+      const gz = Math.max(-ARENA_HALF_SIZE, Math.min(ARENA_HALF_SIZE, this.input.cursorWorldZ));
+      this.dummyGhostMesh.position.set(gx, 0.04 + Math.sin(timeSec * 5) * 0.03, gz);
+    }
+
     // Update range ring & cursor aiming ring
     const eff = this.combat.getEffectiveStats();
     const isAiming = this.input.isAttackMoveAiming || this.input.pendingSkillSlot !== null;
@@ -753,11 +826,12 @@ export class GameEngine {
     );
 
     // Cursor styling (red outline when Target Champions Only is active)
-    this.renderer.domElement.style.cursor = isAiming
-      ? 'crosshair'
-      : this.input.isTargetChampionsOnly
-      ? 'cell'
-      : 'default';
+    this.renderer.domElement.style.cursor =
+      isAiming || this.input.isDummyPlacing
+        ? 'crosshair'
+        : this.input.isTargetChampionsOnly
+        ? 'cell'
+        : 'default';
 
     this.vfx.updateEffects(dt);
     this.updateFloatingTexts(dt);
@@ -881,8 +955,8 @@ export class GameEngine {
         const displayLabel =
           u.kind === 'player'
             ? `Lv.${this.settings.playerLevel ?? 18} ${u.label}`
-            : u.kind === 'enemy_champ'
-            ? `Lv.${(u as EnemyChampEntity).level ?? 11} ${u.label}`
+            : u.kind === 'enemy_champ' || u.kind === 'dummy'
+            ? `Lv.${(u as EnemyChampEntity).level ?? this.settings.playerLevel ?? 18} ${u.label}`
             : u.label;
         ctx.fillText(displayLabel, pos.x, by - 5);
 
@@ -1085,6 +1159,8 @@ export class GameEngine {
       cameraLocked: this.cameraCtrl.locked,
       attackMoveTargeting: this.input.isAttackMoveAiming,
       pendingSkillSlot: this.input.pendingSkillSlot,
+      dummyCount: this.enemyAI.getDummyCount(),
+      dummyPlacingMode: this.input.isDummyPlacing,
       fps: this.currentFps,
       telemetry: tel,
       mode: this.settings.mode,

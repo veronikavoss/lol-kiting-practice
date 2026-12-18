@@ -11,6 +11,8 @@ export interface InputCallbacks {
   onSkillCast: (slot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F', cursorX: number, cursorZ: number) => void;
   onToggleCameraLock: () => void;
   onUnlockAudio: () => void;
+  onPlaceDummy: (x: number, z: number) => void;
+  onToggleDummyPlacement: () => void;
 }
 
 export class InputManager {
@@ -28,6 +30,7 @@ export class InputManager {
 
   public isAttackMoveAiming = false;
   public pendingSkillSlot: 'Q' | 'W' | 'E' | 'R' | 'D' | 'F' | null = null;
+  public isDummyPlacing = false;
   public isTargetChampionsOnly = false;
   public isCenterCameraHeld = false;
   public pointerOverHud = false;
@@ -89,6 +92,11 @@ export class InputManager {
     }
 
     if (e.button === 0) {
+      if (this.isDummyPlacing) {
+        this.isDummyPlacing = false;
+        this.callbacks.onPlaceDummy(this.cursorWorldX, this.cursorWorldZ);
+        return;
+      }
       if (this.pendingSkillSlot) {
         const slot = this.pendingSkillSlot;
         this.pendingSkillSlot = null;
@@ -104,6 +112,10 @@ export class InputManager {
 
     if (e.button === 2) {
       e.preventDefault();
+      if (this.isDummyPlacing) {
+        this.isDummyPlacing = false;
+        return;
+      }
       this.isAttackMoveAiming = false;
       this.pendingSkillSlot = null;
       const hitUnit = this.pickUnitAtRay(e.clientX, e.clientY);
@@ -151,6 +163,7 @@ export class InputManager {
     if (e.code === 'Escape') {
       this.pendingSkillSlot = null;
       this.isAttackMoveAiming = false;
+      this.isDummyPlacing = false;
       return;
     }
 
@@ -181,6 +194,7 @@ export class InputManager {
     if (e.code === 'Escape') {
       this.pendingSkillSlot = null;
       this.isAttackMoveAiming = false;
+      this.isDummyPlacing = false;
       return;
     }
 
@@ -220,6 +234,10 @@ export class InputManager {
     }
     if (code === this.keybinds.toggleCameraLock) {
       this.callbacks.onToggleCameraLock();
+      return true;
+    }
+    if (code === this.keybinds.spawnDummy) {
+      this.callbacks.onToggleDummyPlacement();
       return true;
     }
     if (code === this.keybinds.skillQ) {

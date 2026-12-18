@@ -272,7 +272,10 @@ export const DEFAULT_KEYBINDS: KeyBindings = {
   spellF: 'KeyF',
   toggleCameraLock: 'KeyY',
   centerCamera: 'Space',
+  spawnDummy: 'KeyT',
 };
+
+export const MAX_DUMMIES = 5;
 
 export const createDefaultEnemySlot = (
   enabled = false,
@@ -310,7 +313,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   spawnBruiser: false,
   spawnMage: false,
   spawnAdc: false,
-  spawnDummy: true,
+  spawnDummy: false,
   enemyConfig: createDefaultEnemySlot(true, 'Darius', 'bruiser', 18),
   enemySlots: [
     createDefaultEnemySlot(true, 'Darius', 'bruiser', 18),

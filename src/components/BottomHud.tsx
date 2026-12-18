@@ -283,7 +283,8 @@ export const BottomHud: React.FC<BottomHudProps> = ({
       </div>
 
       {/* Live Item / Rune Stack Pills */}
-      {(hud.pendingSkillSlot !== null ||
+      {(hud.dummyPlacingMode ||
+        hud.pendingSkillSlot !== null ||
         hud.guinsooStacks > 0 ||
         hud.lethalTempoStacks > 0 ||
         hud.equippedItems.includes('guinsoo') ||
@@ -302,6 +303,21 @@ export const BottomHud: React.FC<BottomHudProps> = ({
             pointerEvents: 'none',
           }}
         >
+          {hud.dummyPlacingMode && (
+            <div
+              style={{
+                padding: '2px 9px',
+                borderRadius: 999,
+                fontSize: 10,
+                fontWeight: 800,
+                background: 'rgba(242, 201, 76, 0.96)',
+                border: '1px solid #fff3c4',
+                color: '#091428',
+              }}
+            >
+              [허수아비 배치] 전장 좌클릭으로 생성 ({hud.dummyCount}/5 · 우클릭·ESC 취소)
+            </div>
+          )}
           {hud.pendingSkillSlot !== null && (
             <div
               style={{
