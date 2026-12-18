@@ -26,15 +26,21 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
   onOpenShop,
 }) => {
   const playerSpec = getChampionSpec(settings.championId);
-  const enemySpec = getChampionSpec(settings.enemyConfig.championId);
+  const enemySlots =
+    Array.isArray(settings.enemySlots) && settings.enemySlots.length > 0
+      ? settings.enemySlots
+      : [settings.enemyConfig];
+  const activeEnemies = enemySlots.filter((s) => s.enabled);
+  const primaryEnemy = activeEnemies[0] ?? enemySlots[0];
+  const enemySpec = getChampionSpec(primaryEnemy.championId);
   const enemyStats = computeEnemyStats(
     enemySpec,
-    settings.enemyConfig.level,
-    settings.enemyConfig.equippedBoots,
-    settings.enemyConfig.equippedItems,
-    settings.enemyConfig.runes
+    primaryEnemy.level,
+    primaryEnemy.equippedBoots,
+    primaryEnemy.equippedItems,
+    primaryEnemy.runes
   );
-  const enemyRunes = normalizeRuneConfig(settings.enemyConfig.runes);
+  const enemyRunes = normalizeRuneConfig(primaryEnemy.runes);
   const enemyKeystone = getRuneById(enemyRunes.primaryRunes[0])?.name ?? '집중 공격';
   const dbStatus = getLolDbStatus();
 
@@ -222,7 +228,7 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
               gap: 5,
             }}
           >
-            {settings.mode === 'sandbox' && settings.enemyConfig.enabled ? (
+            {settings.mode === 'sandbox' && activeEnemies.length === 1 ? (
               <>
                 <div
                   style={{
@@ -250,10 +256,62 @@ export const StartOverlay: React.FC<StartOverlayProps> = ({
                   )}
                 </div>
                 <div style={{ fontSize: 13, fontWeight: 800, color: '#ff7b89' }}>
-                  Lv.{settings.enemyConfig.level} {enemySpec.name}
+                  Lv.{primaryEnemy.level} {enemySpec.name}
                 </div>
                 <div style={{ fontSize: 10, color: '#9aa8b8' }}>
                   HP {enemyStats.maxHp} · 방 {enemyStats.armor} · {enemyKeystone.slice(0, 4)}
+                </div>
+              </>
+            ) : settings.mode === 'sandbox' && activeEnemies.length > 1 ? (
+              <>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: 48 }}>
+                  {activeEnemies.map((en, i) => {
+                    const sp = getChampionSpec(en.championId);
+                    return (
+                      <div
+                        key={i}
+                        style={{
+                          width: 34,
+                          height: 34,
+                          borderRadius: '50%',
+                          border: '2px solid #e84057',
+                          overflow: 'hidden',
+                          background: '#1f0e16',
+                          marginLeft: i === 0 ? 0 : -10,
+                          display: 'flex',
+                          alignItems: 'center',
+                          justifyContent: 'center',
+                        }}
+                      >
+                        {sp.iconUrl ? (
+                          <img
+                            src={sp.iconUrl}
+                            alt={sp.name}
+                            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+                          />
+                        ) : (
+                          <span style={{ fontSize: 9, fontWeight: 800, color: '#ff7b89' }}>
+                            {sp.name.slice(0, 2)}
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+                <div style={{ fontSize: 13, fontWeight: 800, color: '#ff7b89' }}>
+                  적 {activeEnemies.length}명 (Lv.{primaryEnemy.level})
+                </div>
+                <div
+                  style={{
+                    fontSize: 10,
+                    color: '#9aa8b8',
+                    maxWidth: 165,
+                    overflow: 'hidden',
+                    textOverflow: 'ellipsis',
+                    whiteSpace: 'nowrap',
+                  }}
+                >
+                  {activeEnemies.map((e) => getChampionSpec(e.championId).name).join(' · ')}
                 </div>
               </>
             ) : (

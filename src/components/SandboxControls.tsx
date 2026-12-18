@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Ban,
   ChevronLeft,
@@ -21,7 +21,7 @@ import {
   getRuneIconUrl,
   normalizeRuneConfig,
 } from '../data/lolDb';
-import { BootsId, GameRunState, GameSettings, ItemId } from '../types/game';
+import { BootsId, EnemyCustomConfig, GameRunState, GameSettings, ItemId } from '../types/game';
 
 interface SandboxControlsProps {
   settings: GameSettings;
@@ -31,15 +31,15 @@ interface SandboxControlsProps {
   onUpdateSettings: (partial: Partial<GameSettings>) => void;
   onResetCooldowns: () => void;
   onOpenShop: () => void;
-  onOpenEnemyShop: () => void;
+  onOpenEnemyShop: (slotIndex: number) => void;
   onRemovePlayerItemAt: (index: number) => void;
   onClearPlayerBoots: () => void;
-  onRemoveEnemyItemAt: (index: number) => void;
-  onClearEnemyBoots: () => void;
+  onRemoveEnemyItemAt: (slotIndex: number, index: number) => void;
+  onClearEnemyBoots: (slotIndex: number) => void;
   onOpenRunes: () => void;
-  onOpenEnemyRunes: () => void;
+  onOpenEnemyRunes: (slotIndex: number) => void;
   onOpenPlayerPicker: () => void;
-  onOpenEnemyPicker: () => void;
+  onOpenEnemyPicker: (slotIndex: number) => void;
 }
 
 export const SandboxControls: React.FC<SandboxControlsProps> = ({
@@ -61,24 +61,59 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
   onOpenEnemyPicker,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
+  const [enemyFlyoutOpen, setEnemyFlyoutOpen] = useState(false);
+  const [flyoutPos, setFlyoutPos] = useState<{ top: number; left: number }>({ top: 175, left: 296 });
+  const enemySlot0Ref = useRef<HTMLDivElement | null>(null);
+  const closeTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    };
+  }, []);
+
+  const openEnemyFlyout = () => {
+    if (settings.mode !== 'sandbox') return;
+    if (closeTimerRef.current !== null) {
+      window.clearTimeout(closeTimerRef.current);
+      closeTimerRef.current = null;
+    }
+    if (enemySlot0Ref.current) {
+      const rect = enemySlot0Ref.current.getBoundingClientRect();
+      setFlyoutPos({
+        top: Math.max(12, Math.round(rect.top - 10)),
+        left: Math.round(rect.right),
+      });
+    }
+    setEnemyFlyoutOpen(true);
+  };
+
+  const scheduleCloseEnemyFlyout = () => {
+    if (closeTimerRef.current !== null) window.clearTimeout(closeTimerRef.current);
+    closeTimerRef.current = window.setTimeout(() => {
+      setEnemyFlyoutOpen(false);
+      closeTimerRef.current = null;
+    }, 150);
+  };
+
+  const enemySlots =
+    Array.isArray(settings.enemySlots) && settings.enemySlots.length > 0
+      ? settings.enemySlots
+      : [settings.enemyConfig];
+  const activeEnemyCount = enemySlots.filter((s) => s.enabled).length;
 
   const playerSpec = getChampionSpec(settings.championId);
-  const enemySpec = getChampionSpec(settings.enemyConfig.championId);
   const playerRunes = normalizeRuneConfig(settings.runes);
-  const enemyRunes = normalizeRuneConfig(settings.enemyConfig.runes);
   const playerKeystoneDef = getRuneById(playerRunes.primaryRunes[0]);
-  const enemyKeystoneDef = getRuneById(enemyRunes.primaryRunes[0]);
   const playerKeystoneName = playerKeystoneDef?.name ?? '치명적 속도';
-  const enemyKeystoneName = enemyKeystoneDef?.name ?? '집중 공격';
 
   const handleSetSharedLevel = (lv: number) => {
     const clamped = Math.max(1, Math.min(18, lv));
+    const nextSlots = enemySlots.map((slot) => ({ ...slot, level: clamped }));
     onUpdateSettings({
       playerLevel: clamped,
-      enemyConfig: {
-        ...settings.enemyConfig,
-        level: clamped,
-      },
+      enemyConfig: nextSlots[0] ?? { ...settings.enemyConfig, level: clamped },
+      enemySlots: nextSlots,
     });
   };
 
@@ -219,6 +254,173 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
     );
   };
 
+  const renderEnemySlotColumn = (slot: EnemyCustomConfig, slotIdx: number, isPrimarySlot = false) => {
+    const isSandbox = settings.mode === 'sandbox';
+    const enabled = isSandbox && slot.enabled;
+    const spec = getChampionSpec(slot.championId);
+    const runes = normalizeRuneConfig(slot.runes);
+    const keystoneDef = getRuneById(runes.primaryRunes[0]);
+    const keystoneName = keystoneDef?.name ?? '집중 공격';
+    const headerTitle = isPrimarySlot
+      ? isSandbox
+        ? `적 1 (${activeEnemyCount}/5 ▸)`
+        : '적 챔피언'
+      : `적 ${slotIdx + 1}`;
+
+    return (
+      <div
+        key={slotIdx}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 4,
+          width: isPrimarySlot ? undefined : 128,
+          flexShrink: 0,
+        }}
+      >
+        <button
+          type="button"
+          onClick={isSandbox ? () => onOpenEnemyPicker(slotIdx) : undefined}
+          disabled={!isSandbox}
+          className="hex-btn"
+          title={
+            isSandbox
+              ? enabled
+                ? `적 ${slotIdx + 1} 변경 (현재: ${spec.name})`
+                : `적 ${slotIdx + 1} 선택 (현재: 챔피언 없음)`
+              : '챌린지 모드에서는 웨이브 적 AI가 자동 출현합니다'
+          }
+          style={{
+            padding: '8px 6px',
+            borderRadius: 8,
+            borderColor: enabled ? 'rgba(232, 64, 87, 0.6)' : 'rgba(200, 170, 110, 0.28)',
+            background: enabled ? 'rgba(232, 64, 87, 0.09)' : 'rgba(15, 22, 36, 0.5)',
+            display: 'flex',
+            flexDirection: 'column',
+            alignItems: 'center',
+            gap: 5,
+            opacity: isSandbox ? 1 : 0.72,
+            cursor: isSandbox ? 'pointer' : 'default',
+          }}
+        >
+          <span style={{ fontSize: 10, fontWeight: 800, color: '#ff7b89' }}>{headerTitle}</span>
+          <div
+            style={{
+              position: 'relative',
+              width: 52,
+              height: 52,
+              borderRadius: 10,
+              overflow: 'hidden',
+              border: enabled ? '2px solid #e84057' : '2px dashed rgba(200, 170, 110, 0.45)',
+              background: '#180c12',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+            }}
+          >
+            {!isSandbox ? (
+              <Shield size={22} color="#f2c94c" />
+            ) : !slot.enabled ? (
+              <Ban size={22} color="#8e9bae" />
+            ) : spec.iconUrl ? (
+              <img
+                src={spec.iconUrl}
+                alt={spec.name}
+                style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+              />
+            ) : (
+              <span style={{ fontSize: 13, fontWeight: 800, color: '#ff7b89' }}>
+                {spec.name.slice(0, 3)}
+              </span>
+            )}
+            {enabled && (
+              <span
+                style={{
+                  position: 'absolute',
+                  bottom: 0,
+                  right: 0,
+                  padding: '0 4px',
+                  fontSize: 9,
+                  fontWeight: 800,
+                  background: 'rgba(4, 10, 18, 0.88)',
+                  color: '#ff7b89',
+                  borderTopLeftRadius: 4,
+                }}
+              >
+                Lv.{slot.level}
+              </span>
+            )}
+          </div>
+          <span
+            style={{
+              fontSize: 12,
+              fontWeight: 800,
+              color: isSandbox && !slot.enabled ? '#8e9bae' : '#f0e6d2',
+              maxWidth: '100%',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              whiteSpace: 'nowrap',
+            }}
+          >
+            {!isSandbox ? '웨이브 AI' : slot.enabled ? spec.name : '챔피언 없음'}
+          </span>
+        </button>
+
+        <button
+          type="button"
+          onClick={enabled ? () => onOpenEnemyRunes(slotIdx) : undefined}
+          disabled={!enabled}
+          className="hex-btn"
+          title={
+            enabled
+              ? `적 ${slotIdx + 1} 룬 설정 (현재: ${keystoneName})`
+              : '적 챔피언을 배치하면 적 룬을 설정할 수 있습니다'
+          }
+          style={{
+            padding: '5px 6px',
+            borderRadius: 6,
+            fontSize: 10,
+            fontWeight: 800,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            gap: 4,
+            borderColor: enabled ? 'rgba(232, 64, 87, 0.5)' : 'rgba(200, 170, 110, 0.2)',
+            color: enabled ? '#ff9ca6' : '#6d7a8c',
+            opacity: enabled ? 1 : 0.55,
+            cursor: enabled ? 'pointer' : 'default',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+          }}
+        >
+          {enabled && keystoneDef ? (
+            <img
+              src={getRuneIconUrl(keystoneDef.icon)}
+              alt={keystoneName}
+              style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
+            />
+          ) : (
+            <Sparkles size={11} style={{ flexShrink: 0 }} />
+          )}
+          <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
+            {enabled ? keystoneName : '적 룬 없음'}
+          </span>
+        </button>
+
+        {renderItemSetGrid(
+          slot.equippedItems,
+          slot.equippedBoots,
+          !enabled,
+          'rgba(232, 64, 87, 0.45)',
+          () => onOpenEnemyShop(slotIdx),
+          (idx) => onRemoveEnemyItemAt(slotIdx, idx),
+          () => onClearEnemyBoots(slotIdx),
+          `적 ${slotIdx + 1}`
+        )}
+      </div>
+    );
+  };
+
   if (collapsed) {
     return (
       <button
@@ -248,6 +450,7 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
   }
 
   return (
+    <>
     <div
       data-hud="true"
       onMouseDown={(e) => e.stopPropagation()}
@@ -515,172 +718,13 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
             )}
           </div>
 
-          {/* Right Column: Enemy Champion Portrait + Enemy Rune Button + Enemy Item Slots */}
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-            <button
-              onClick={settings.mode === 'sandbox' ? onOpenEnemyPicker : undefined}
-              disabled={settings.mode !== 'sandbox'}
-              className="hex-btn"
-              title={
-                settings.mode === 'sandbox'
-                  ? settings.enemyConfig.enabled
-                    ? `적 챔피언 변경 (현재: ${enemySpec.name})`
-                    : '적 챔피언 선택 또는 없음 유지'
-                  : '챌린지 모드에서는 웨이브 적 AI가 자동 출현합니다'
-              }
-              style={{
-                padding: '8px 6px',
-                borderRadius: 8,
-                borderColor:
-                  settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                    ? 'rgba(232, 64, 87, 0.6)'
-                    : 'rgba(200, 170, 110, 0.28)',
-                background:
-                  settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                    ? 'rgba(232, 64, 87, 0.09)'
-                    : 'rgba(15, 22, 36, 0.5)',
-                display: 'flex',
-                flexDirection: 'column',
-                alignItems: 'center',
-                gap: 5,
-                opacity: settings.mode === 'sandbox' ? 1 : 0.72,
-                cursor: settings.mode === 'sandbox' ? 'pointer' : 'default',
-              }}
-            >
-              <span style={{ fontSize: 10, fontWeight: 800, color: '#ff7b89' }}>적 챔피언</span>
-              <div
-                style={{
-                  position: 'relative',
-                  width: 52,
-                  height: 52,
-                  borderRadius: 10,
-                  overflow: 'hidden',
-                  border:
-                    settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                      ? '2px solid #e84057'
-                      : '2px dashed rgba(200, 170, 110, 0.45)',
-                  background: '#180c12',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                {settings.mode !== 'sandbox' ? (
-                  <Shield size={22} color="#f2c94c" />
-                ) : !settings.enemyConfig.enabled ? (
-                  <Ban size={22} color="#8e9bae" />
-                ) : enemySpec.iconUrl ? (
-                  <img
-                    src={enemySpec.iconUrl}
-                    alt={enemySpec.name}
-                    style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
-                ) : (
-                  <span style={{ fontSize: 13, fontWeight: 800, color: '#ff7b89' }}>
-                    {enemySpec.name.slice(0, 3)}
-                  </span>
-                )}
-                {settings.mode === 'sandbox' && settings.enemyConfig.enabled && (
-                  <span
-                    style={{
-                      position: 'absolute',
-                      bottom: 0,
-                      right: 0,
-                      padding: '0 4px',
-                      fontSize: 9,
-                      fontWeight: 800,
-                      background: 'rgba(4, 10, 18, 0.88)',
-                      color: '#ff7b89',
-                      borderTopLeftRadius: 4,
-                    }}
-                  >
-                    Lv.{settings.enemyConfig.level}
-                  </span>
-                )}
-              </div>
-              <span
-                style={{
-                  fontSize: 12,
-                  fontWeight: 800,
-                  color:
-                    settings.mode === 'sandbox' && !settings.enemyConfig.enabled ? '#8e9bae' : '#f0e6d2',
-                  maxWidth: '100%',
-                  overflow: 'hidden',
-                  textOverflow: 'ellipsis',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                {settings.mode !== 'sandbox'
-                  ? '웨이브 AI'
-                  : settings.enemyConfig.enabled
-                  ? enemySpec.name
-                  : '챔피언 없음'}
-              </span>
-            </button>
-
-            <button
-              onClick={
-                settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                  ? onOpenEnemyRunes
-                  : undefined
-              }
-              disabled={settings.mode !== 'sandbox' || !settings.enemyConfig.enabled}
-              className="hex-btn"
-              title={
-                settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                  ? `적 챔피언 룬 설정 (현재: ${enemyKeystoneName})`
-                  : '적 챔피언을 배치하면 적 룬을 설정할 수 있습니다'
-              }
-              style={{
-                padding: '5px 6px',
-                borderRadius: 6,
-                fontSize: 10,
-                fontWeight: 800,
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                gap: 4,
-                borderColor:
-                  settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                    ? 'rgba(232, 64, 87, 0.5)'
-                    : 'rgba(200, 170, 110, 0.2)',
-                color:
-                  settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                    ? '#ff9ca6'
-                    : '#6d7a8c',
-                opacity: settings.mode === 'sandbox' && settings.enemyConfig.enabled ? 1 : 0.55,
-                cursor:
-                  settings.mode === 'sandbox' && settings.enemyConfig.enabled ? 'pointer' : 'default',
-                whiteSpace: 'nowrap',
-                overflow: 'hidden',
-              }}
-            >
-              {settings.mode === 'sandbox' && settings.enemyConfig.enabled && enemyKeystoneDef ? (
-                <img
-                  src={getRuneIconUrl(enemyKeystoneDef.icon)}
-                  alt={enemyKeystoneName}
-                  style={{ width: 16, height: 16, objectFit: 'contain', flexShrink: 0 }}
-                />
-              ) : (
-                <Sparkles size={11} style={{ flexShrink: 0 }} />
-              )}
-              <span style={{ overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                {settings.mode === 'sandbox' && settings.enemyConfig.enabled
-                  ? enemyKeystoneName
-                  : '적 룬 없음'}
-              </span>
-            </button>
-
-            {renderItemSetGrid(
-              settings.enemyConfig.equippedItems,
-              settings.enemyConfig.equippedBoots,
-              settings.mode !== 'sandbox' || !settings.enemyConfig.enabled,
-              'rgba(232, 64, 87, 0.45)',
-              onOpenEnemyShop,
-              onRemoveEnemyItemAt,
-              onClearEnemyBoots,
-              '적 챔피언'
-            )}
+          {/* Right Column: Enemy Slot 1 (Hover expands Slots 2~5 to the right!) */}
+          <div
+            ref={enemySlot0Ref}
+            onMouseEnter={openEnemyFlyout}
+            onMouseLeave={scheduleCloseEnemyFlyout}
+          >
+            {renderEnemySlotColumn(enemySlots[0], 0, true)}
           </div>
         </div>
 
@@ -941,5 +985,45 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
         </div>
       </div>
     </div>
+
+    {/* Hover-Expanded Enemy Team Flyout (Slots 2 ~ 5 extending smoothly to the right of Slot 1) */}
+    {settings.mode === 'sandbox' && enemyFlyoutOpen && (
+      <div
+        data-hud="true"
+        data-enemy-flyout="true"
+        onMouseEnter={openEnemyFlyout}
+        onMouseLeave={scheduleCloseEnemyFlyout}
+        onMouseDown={(e) => e.stopPropagation()}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+        }}
+        style={{
+          position: 'fixed',
+          top: flyoutPos.top,
+          left: flyoutPos.left,
+          zIndex: 38,
+          paddingLeft: 14,
+          pointerEvents: 'auto',
+        }}
+      >
+        <div
+          className="hex-panel"
+          style={{
+            borderRadius: 10,
+            padding: '10px 10px',
+            border: '1.5px solid rgba(232, 64, 87, 0.55)',
+            boxShadow: '0 16px 40px rgba(0, 0, 0, 0.78), 0 0 22px rgba(232, 64, 87, 0.16)',
+            background: 'linear-gradient(180deg, rgba(16, 14, 28, 0.96), rgba(7, 11, 22, 0.98))',
+            display: 'flex',
+            alignItems: 'flex-start',
+            gap: 8,
+          }}
+        >
+          {enemySlots.slice(1, 5).map((slot, i) => renderEnemySlotColumn(slot, i + 1, false))}
+        </div>
+      </div>
+    )}
+    </>
   );
 };

@@ -141,6 +141,7 @@ export interface GameSettings {
   spawnAdc: boolean;
   spawnDummy: boolean;
   enemyConfig: EnemyCustomConfig;
+  enemySlots: EnemyCustomConfig[];
   minionWaveEnabled: boolean;
   godMode: boolean;
   showRhythmBar: boolean;

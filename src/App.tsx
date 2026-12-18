@@ -52,20 +52,36 @@ function loadInitialSettings(): GameSettings {
     const enemyRunes: RuneConfig = normalizeRuneConfig(
       parsed.enemyConfig?.runes ?? DEFAULT_SETTINGS.enemyConfig.runes
     );
+    const playerLevel = Math.max(1, Math.min(18, Number(parsed.playerLevel) || 18));
 
     const enemyConfig: EnemyCustomConfig = parsed.enemyConfig
       ? {
           ...DEFAULT_SETTINGS.enemyConfig,
           ...parsed.enemyConfig,
-          level: Math.max(1, Math.min(18, Number(parsed.enemyConfig.level) || 18)),
+          level: playerLevel,
           equippedItems: Array.isArray(parsed.enemyConfig.equippedItems)
             ? parsed.enemyConfig.equippedItems.slice(0, 6)
             : [],
           runes: enemyRunes,
         }
-      : DEFAULT_SETTINGS.enemyConfig;
+      : { ...DEFAULT_SETTINGS.enemyConfig, level: playerLevel };
 
-    const playerLevel = Math.max(1, Math.min(18, Number(parsed.playerLevel) || 18));
+    const enemySlots: EnemyCustomConfig[] = Array.from({ length: 5 }, (_, idx) => {
+      const rawSlot = Array.isArray(parsed.enemySlots) ? parsed.enemySlots[idx] : undefined;
+      if (rawSlot) {
+        return {
+          ...DEFAULT_SETTINGS.enemySlots[idx],
+          ...rawSlot,
+          level: playerLevel,
+          equippedItems: Array.isArray(rawSlot.equippedItems)
+            ? rawSlot.equippedItems.slice(0, 6)
+            : [],
+          runes: normalizeRuneConfig(rawSlot.runes ?? DEFAULT_SETTINGS.enemySlots[idx].runes),
+        };
+      }
+      if (idx === 0) return enemyConfig;
+      return { ...DEFAULT_SETTINGS.enemySlots[idx], level: playerLevel };
+    });
 
     return {
       ...DEFAULT_SETTINGS,
@@ -75,10 +91,8 @@ function loadInitialSettings(): GameSettings {
       spawnAdc: false,
       playerLevel,
       useManualStatOverride: Boolean(parsed.useManualStatOverride),
-      enemyConfig: {
-        ...enemyConfig,
-        level: playerLevel,
-      },
+      enemyConfig: enemySlots[0],
+      enemySlots,
       equippedBoots: migratedBoots,
       equippedItems: filteredItems,
       runes,
@@ -109,10 +123,12 @@ export function App() {
   settingsRef.current = settings;
   const [keybinds, setKeybinds] = useState<KeyBindings>(loadInitialKeybinds);
   const [keybindModalOpen, setKeybindModalOpen] = useState(false);
-  const [shopTarget, setShopTarget] = useState<'player' | 'enemy' | null>(null);
-  const [champPickerTarget, setChampPickerTarget] = useState<'player' | 'enemy' | null>(null);
+  const [shopTarget, setShopTarget] = useState<'player' | { type: 'enemy'; slot: number } | null>(null);
+  const [champPickerTarget, setChampPickerTarget] = useState<
+    'player' | { type: 'enemy'; slot: number } | null
+  >(null);
   const [enemyConfigOpen, setEnemyConfigOpen] = useState(false);
-  const [runeTarget, setRuneTarget] = useState<'player' | 'enemy' | null>(null);
+  const [runeTarget, setRuneTarget] = useState<'player' | { type: 'enemy'; slot: number } | null>(null);
   const [hud, setHud] = useState<HudSnapshot | null>(null);
   const [, setDbVersionTick] = useState(0);
 
@@ -167,11 +183,31 @@ export function App() {
     [persistSettings]
   );
 
+  const updateEnemySlot = useCallback(
+    (slotIdx: number, updater: (slot: EnemyCustomConfig) => EnemyCustomConfig) => {
+      const prev = settingsRef.current;
+      const baseSlots =
+        Array.isArray(prev.enemySlots) && prev.enemySlots.length === 5
+          ? prev.enemySlots
+          : DEFAULT_SETTINGS.enemySlots;
+      const clampedIdx = Math.max(0, Math.min(4, slotIdx));
+      const nextSlots = baseSlots.map((slot, i) => (i === clampedIdx ? updater(slot) : slot));
+      const next: GameSettings = {
+        ...prev,
+        enemyConfig: nextSlots[0],
+        enemySlots: nextSlots,
+      };
+      persistSettings(next);
+      engineRef.current?.updateSettings({ enemyConfig: nextSlots[0], enemySlots: nextSlots });
+    },
+    [persistSettings]
+  );
+
   const handleUpdateEnemyConfig = useCallback(
     (nextEnemyConfig: EnemyCustomConfig) => {
-      handleUpdateSettings({ enemyConfig: nextEnemyConfig });
+      updateEnemySlot(0, () => nextEnemyConfig);
     },
-    [handleUpdateSettings]
+    [updateEnemySlot]
   );
 
   const handleUpdateKeybinds = useCallback((next: KeyBindings) => {
@@ -239,77 +275,62 @@ export function App() {
     [persistSettings]
   );
 
-  // Enemy Shop Handlers
+  // Enemy Shop Handlers (per-slot 0..4)
   const handleEquipEnemyItem = useCallback(
-    (id: ItemId) => {
-      const prev = settingsRef.current;
-      if (prev.enemyConfig.equippedItems.length >= 6) return;
-      const nextEnemyConfig: EnemyCustomConfig = {
-        ...prev.enemyConfig,
-        equippedItems: [...prev.enemyConfig.equippedItems, id],
-      };
-      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
-      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+    (slotIdx: number, id: ItemId) => {
+      updateEnemySlot(slotIdx, (slot) => {
+        if (slot.equippedItems.length >= 6) return slot;
+        return { ...slot, equippedItems: [...slot.equippedItems, id] };
+      });
     },
-    [persistSettings]
+    [updateEnemySlot]
   );
 
   const handleRemoveEnemyItemAt = useCallback(
-    (index: number) => {
-      const prev = settingsRef.current;
-      const nextEnemyConfig: EnemyCustomConfig = {
-        ...prev.enemyConfig,
-        equippedItems: prev.enemyConfig.equippedItems.filter((_, i) => i !== index),
-      };
-      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
-      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+    (slotIdx: number, index: number) => {
+      updateEnemySlot(slotIdx, (slot) => ({
+        ...slot,
+        equippedItems: slot.equippedItems.filter((_, i) => i !== index),
+      }));
     },
-    [persistSettings]
+    [updateEnemySlot]
   );
 
   const handleSetEnemyBoots = useCallback(
-    (bootsId: BootsId | null) => {
-      const prev = settingsRef.current;
-      const nextEnemyConfig: EnemyCustomConfig = {
-        ...prev.enemyConfig,
-        equippedBoots: bootsId,
-      };
-      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
-      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+    (slotIdx: number, bootsId: BootsId | null) => {
+      updateEnemySlot(slotIdx, (slot) => ({ ...slot, equippedBoots: bootsId }));
     },
-    [persistSettings]
+    [updateEnemySlot]
   );
 
   const handleApplyEnemyPreset = useCallback(
-    (boots: BootsId | null, items: ItemId[]) => {
-      const prev = settingsRef.current;
-      const nextEnemyConfig: EnemyCustomConfig = {
-        ...prev.enemyConfig,
+    (slotIdx: number, boots: BootsId | null, items: ItemId[]) => {
+      updateEnemySlot(slotIdx, (slot) => ({
+        ...slot,
         equippedBoots: boots,
         equippedItems: items.slice(0, 6),
-      };
-      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
-      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+      }));
     },
-    [persistSettings]
+    [updateEnemySlot]
   );
 
   const handleSelectChampionFromDb = useCallback(
     (cid: ChampionId) => {
-      if (champPickerTarget === 'enemy') {
+      if (champPickerTarget && typeof champPickerTarget === 'object') {
         const spec = getChampionSpec(cid);
         const inferred = inferEnemyArchetype(spec);
-        handleUpdateEnemyConfig({
-          ...settingsRef.current.enemyConfig,
+        updateEnemySlot(champPickerTarget.slot, (slot) => ({
+          ...slot,
           enabled: true,
           championId: cid,
           archetype: inferred,
-        });
+          level: settingsRef.current.playerLevel,
+        }));
       } else if (champPickerTarget === 'player') {
         handleUpdateSettings({ championId: cid });
       }
     },
-    [champPickerTarget, handleUpdateEnemyConfig, handleUpdateSettings]
+    [champPickerTarget, handleUpdateSettings, updateEnemySlot]
   );
 
   const handleChangeRunes = useCallback(
@@ -322,30 +343,29 @@ export function App() {
   );
 
   const handleChangeEnemyRunes = useCallback(
-    (runes: RuneConfig) => {
-      const prev = settingsRef.current;
-      const nextEnemyConfig: EnemyCustomConfig = {
-        ...prev.enemyConfig,
-        runes,
-      };
-      persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
-      engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
+    (slotIdx: number, runes: RuneConfig) => {
+      updateEnemySlot(slotIdx, (slot) => ({ ...slot, runes }));
     },
-    [persistSettings]
+    [updateEnemySlot]
   );
 
   const handleSelectEnemyNone = useCallback(() => {
-    const prev = settingsRef.current;
-    const nextEnemyConfig: EnemyCustomConfig = {
-      ...prev.enemyConfig,
-      enabled: false,
-    };
-    persistSettings({ ...prev, enemyConfig: nextEnemyConfig });
-    engineRef.current?.updateSettings({ enemyConfig: nextEnemyConfig });
-  }, [persistSettings]);
+    if (champPickerTarget && typeof champPickerTarget === 'object') {
+      updateEnemySlot(champPickerTarget.slot, (slot) => ({ ...slot, enabled: false }));
+    }
+  }, [champPickerTarget, updateEnemySlot]);
 
-  const isEnemyShop = shopTarget === 'enemy';
-  const isEnemyRune = runeTarget === 'enemy';
+  const enemyShopSlotIdx =
+    shopTarget && typeof shopTarget === 'object' ? shopTarget.slot : null;
+  const enemyChampSlotIdx =
+    champPickerTarget && typeof champPickerTarget === 'object' ? champPickerTarget.slot : null;
+  const enemyRuneSlotIdx =
+    runeTarget && typeof runeTarget === 'object' ? runeTarget.slot : null;
+
+  const activeEnemySlots =
+    Array.isArray(settings.enemySlots) && settings.enemySlots.length === 5
+      ? settings.enemySlots
+      : DEFAULT_SETTINGS.enemySlots;
 
   return (
     <div
@@ -376,15 +396,15 @@ export function App() {
         onUpdateSettings={handleUpdateSettings}
         onResetCooldowns={() => engineRef.current?.resetCooldowns()}
         onOpenShop={() => setShopTarget('player')}
-        onOpenEnemyShop={() => setShopTarget('enemy')}
+        onOpenEnemyShop={(slot) => setShopTarget({ type: 'enemy', slot })}
         onRemovePlayerItemAt={handleRemoveItemAt}
         onClearPlayerBoots={() => handleSetBoots(null)}
         onRemoveEnemyItemAt={handleRemoveEnemyItemAt}
-        onClearEnemyBoots={() => handleSetEnemyBoots(null)}
+        onClearEnemyBoots={(slot) => handleSetEnemyBoots(slot, null)}
         onOpenRunes={() => setRuneTarget('player')}
-        onOpenEnemyRunes={() => setRuneTarget('enemy')}
+        onOpenEnemyRunes={(slot) => setRuneTarget({ type: 'enemy', slot })}
         onOpenPlayerPicker={() => setChampPickerTarget('player')}
-        onOpenEnemyPicker={() => setChampPickerTarget('enemy')}
+        onOpenEnemyPicker={(slot) => setChampPickerTarget({ type: 'enemy', slot })}
       />
 
       {/* Start Gate / Ready Lobby Overlay */}
@@ -395,7 +415,7 @@ export function App() {
           onStart={() => engineRef.current?.startGame()}
           onPauseToReady={() => engineRef.current?.pauseToReady()}
           onOpenPlayerPicker={() => setChampPickerTarget('player')}
-          onOpenEnemyPicker={() => setChampPickerTarget('enemy')}
+          onOpenEnemyPicker={() => setChampPickerTarget({ type: 'enemy', slot: 0 })}
           onOpenEnemyConfig={() => setEnemyConfigOpen(true)}
           onOpenShop={() => setShopTarget('player')}
         />
@@ -449,54 +469,90 @@ export function App() {
       {/* Enemy Customizer Modal */}
       <EnemyConfigModal
         open={enemyConfigOpen}
-        config={settings.enemyConfig}
+        config={activeEnemySlots[0]}
         onChange={handleUpdateEnemyConfig}
-        onOpenChampionPicker={() => setChampPickerTarget('enemy')}
-        onOpenEnemyShop={() => setShopTarget('enemy')}
+        onOpenChampionPicker={() => setChampPickerTarget({ type: 'enemy', slot: 0 })}
+        onOpenEnemyShop={() => setShopTarget({ type: 'enemy', slot: 0 })}
         onClose={() => setEnemyConfigOpen(false)}
       />
 
-      {/* DB Champion Picker Modal (Player or Enemy) */}
+      {/* DB Champion Picker Modal (Player or Enemy Slot 1~5) */}
       <ChampionPickerModal
         open={champPickerTarget !== null}
-        title={champPickerTarget === 'enemy' ? '적 챔피언 선택 (DB · 없음 가능)' : '내 챔피언 선택 (DB)'}
-        selectedId={
-          champPickerTarget === 'enemy' ? settings.enemyConfig.championId : settings.championId
+        title={
+          enemyChampSlotIdx !== null
+            ? `적 ${enemyChampSlotIdx + 1} 챔피언 선택 (DB · 없음 가능)`
+            : '내 챔피언 선택 (DB)'
         }
-        allowNone={champPickerTarget === 'enemy' && settings.mode === 'sandbox'}
-        isNoneSelected={champPickerTarget === 'enemy' && !settings.enemyConfig.enabled}
+        selectedId={
+          enemyChampSlotIdx !== null
+            ? activeEnemySlots[enemyChampSlotIdx].championId
+            : settings.championId
+        }
+        allowNone={enemyChampSlotIdx !== null && settings.mode === 'sandbox'}
+        isNoneSelected={enemyChampSlotIdx !== null && !activeEnemySlots[enemyChampSlotIdx].enabled}
         onSelect={handleSelectChampionFromDb}
         onSelectNone={handleSelectEnemyNone}
         onClose={() => setChampPickerTarget(null)}
       />
 
-      {/* DB Item Shop Modal (Player or Enemy) */}
+      {/* DB Item Shop Modal (Player or Enemy Slot 1~5) */}
       <ItemShopModal
         open={shopTarget !== null}
         title={
-          isEnemyShop
-            ? `적 챔피언 아이템 상점 (${getChampionSpec(settings.enemyConfig.championId).name})`
+          enemyShopSlotIdx !== null
+            ? `적 ${enemyShopSlotIdx + 1} 아이템 상점 (${getChampionSpec(activeEnemySlots[enemyShopSlotIdx].championId).name})`
             : '내 챔피언 아이템 상점 (전용 신발 1칸 + 일반 6칸)'
         }
-        equippedBoots={isEnemyShop ? settings.enemyConfig.equippedBoots : settings.equippedBoots}
-        equippedItems={isEnemyShop ? settings.enemyConfig.equippedItems : settings.equippedItems}
-        onSetBoots={isEnemyShop ? handleSetEnemyBoots : handleSetBoots}
-        onEquipItem={isEnemyShop ? handleEquipEnemyItem : handleEquipItem}
-        onRemoveItemAt={isEnemyShop ? handleRemoveEnemyItemAt : handleRemoveItemAt}
-        onApplyPreset={isEnemyShop ? handleApplyEnemyPreset : handleApplyBuildPreset}
+        equippedBoots={
+          enemyShopSlotIdx !== null
+            ? activeEnemySlots[enemyShopSlotIdx].equippedBoots
+            : settings.equippedBoots
+        }
+        equippedItems={
+          enemyShopSlotIdx !== null
+            ? activeEnemySlots[enemyShopSlotIdx].equippedItems
+            : settings.equippedItems
+        }
+        onSetBoots={
+          enemyShopSlotIdx !== null
+            ? (b) => handleSetEnemyBoots(enemyShopSlotIdx, b)
+            : handleSetBoots
+        }
+        onEquipItem={
+          enemyShopSlotIdx !== null
+            ? (id) => handleEquipEnemyItem(enemyShopSlotIdx, id)
+            : handleEquipItem
+        }
+        onRemoveItemAt={
+          enemyShopSlotIdx !== null
+            ? (idx) => handleRemoveEnemyItemAt(enemyShopSlotIdx, idx)
+            : handleRemoveItemAt
+        }
+        onApplyPreset={
+          enemyShopSlotIdx !== null
+            ? (b, its) => handleApplyEnemyPreset(enemyShopSlotIdx, b, its)
+            : handleApplyBuildPreset
+        }
         onClose={() => setShopTarget(null)}
       />
 
-      {/* Rune Simulator Modal (Player or Enemy) */}
+      {/* Rune Simulator Modal (Player or Enemy Slot 1~5) */}
       <RuneModal
         open={runeTarget !== null}
         title={
-          isEnemyRune
-            ? `적 챔피언 룬 설정 (${getChampionSpec(settings.enemyConfig.championId).name})`
+          enemyRuneSlotIdx !== null
+            ? `적 ${enemyRuneSlotIdx + 1} 룬 설정 (${getChampionSpec(activeEnemySlots[enemyRuneSlotIdx].championId).name})`
             : '내 챔피언 룬 시뮬레이터 (실시간 전투 반영)'
         }
-        runes={isEnemyRune ? settings.enemyConfig.runes : settings.runes}
-        onChangeRunes={isEnemyRune ? handleChangeEnemyRunes : handleChangeRunes}
+        runes={
+          enemyRuneSlotIdx !== null ? activeEnemySlots[enemyRuneSlotIdx].runes : settings.runes
+        }
+        onChangeRunes={
+          enemyRuneSlotIdx !== null
+            ? (r) => handleChangeEnemyRunes(enemyRuneSlotIdx, r)
+            : handleChangeRunes
+        }
         onClose={() => setRuneTarget(null)}
       />
 

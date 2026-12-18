@@ -121,6 +121,7 @@ export interface EnemyChampEntity extends SimUnit {
   kind: 'enemy_champ' | 'dummy';
   archetype: EnemyArchetype | 'dummy';
   isCustom?: boolean;
+  customSlotIndex?: number;
   championId?: ChampionId;
   level: number;
   attackDamage: number;

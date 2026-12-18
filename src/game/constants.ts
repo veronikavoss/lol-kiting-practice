@@ -274,6 +274,31 @@ export const DEFAULT_KEYBINDS: KeyBindings = {
   centerCamera: 'Space',
 };
 
+export const createDefaultEnemySlot = (
+  enabled = false,
+  championId = 'Darius',
+  archetype: 'bruiser' | 'mage' | 'adc' = 'bruiser',
+  level = 18
+) => ({
+  enabled,
+  championId,
+  archetype,
+  level,
+  equippedBoots: enabled ? 'mercs' : null,
+  equippedItems: [] as ItemId[],
+  runes: {
+    primaryTreeId: 8000,
+    primaryRunes: [8005, 9111, 9104, 8299] as [number, number, number, number],
+    secondaryTreeId: 8100,
+    secondaryRunes: [8139, 8135] as [number, number],
+    shards: ['as', 'ad', 'hp_scale'] as ['as', 'ad', 'hp_scale'],
+    keystone: 'pta' as const,
+    legend: 'alacrity' as const,
+    combat: 'last_stand' as const,
+    secondary: ['taste_of_blood'] as ['taste_of_blood'],
+  },
+});
+
 export const DEFAULT_SETTINGS: GameSettings = {
   attackSpeed: 2.5,
   moveSpeed: 360,
@@ -286,25 +311,14 @@ export const DEFAULT_SETTINGS: GameSettings = {
   spawnMage: false,
   spawnAdc: false,
   spawnDummy: true,
-  enemyConfig: {
-    enabled: true,
-    championId: 'Darius',
-    archetype: 'bruiser',
-    level: 18,
-    equippedBoots: 'mercs',
-    equippedItems: [],
-    runes: {
-      primaryTreeId: 8000,
-      primaryRunes: [8005, 9111, 9104, 8299],
-      secondaryTreeId: 8100,
-      secondaryRunes: [8139, 8135],
-      shards: ['as', 'ad', 'hp_scale'],
-      keystone: 'pta',
-      legend: 'alacrity',
-      combat: 'last_stand',
-      secondary: ['taste_of_blood'],
-    },
-  },
+  enemyConfig: createDefaultEnemySlot(true, 'Darius', 'bruiser', 18),
+  enemySlots: [
+    createDefaultEnemySlot(true, 'Darius', 'bruiser', 18),
+    createDefaultEnemySlot(false, 'Syndra', 'mage', 18),
+    createDefaultEnemySlot(false, 'Caitlyn', 'adc', 18),
+    createDefaultEnemySlot(false, 'Irelia', 'bruiser', 18),
+    createDefaultEnemySlot(false, 'Thresh', 'bruiser', 18),
+  ],
   minionWaveEnabled: true,
   godMode: false,
   showRhythmBar: true,

@@ -19,26 +19,46 @@ export class EnemyAIManager {
   }
 
   public syncSandboxRoster(settings: GameSettings, resetHpToFull = false): void {
-    // 1. Sync Custom DB Enemy Champion
-    const cfg = settings.enemyConfig;
-    const existingCustom = this.enemies.find((e) => e.isCustom);
-    if (cfg?.enabled) {
-      if (
-        existingCustom &&
-        existingCustom.championId === cfg.championId &&
-        existingCustom.archetype === cfg.archetype
-      ) {
-        this.applyCustomStatsToEnemy(existingCustom, cfg, resetHpToFull);
-      } else {
-        const prevPos = existingCustom ? [existingCustom.x, existingCustom.z] as const : null;
-        if (existingCustom) this.removeEnemy(existingCustom);
-        this.spawnCustomEnemy(cfg, prevPos?.[0], prevPos?.[1]);
+    // 1. Sync up to 5 Custom DB Enemy Champion Slots (index 0..4)
+    const slots =
+      Array.isArray(settings.enemySlots) && settings.enemySlots.length > 0
+        ? settings.enemySlots
+        : settings.enemyConfig
+        ? [settings.enemyConfig]
+        : [];
+
+    for (let slotIdx = 0; slotIdx < slots.length; slotIdx++) {
+      const cfg = slots[slotIdx];
+      const existingCustom = this.enemies.find(
+        (e) => e.isCustom && (e.customSlotIndex ?? 0) === slotIdx
+      );
+      if (cfg?.enabled) {
+        if (
+          existingCustom &&
+          existingCustom.championId === cfg.championId &&
+          existingCustom.archetype === cfg.archetype
+        ) {
+          this.applyCustomStatsToEnemy(existingCustom, cfg, resetHpToFull);
+        } else {
+          const prevPos = existingCustom
+            ? ([existingCustom.x, existingCustom.z] as const)
+            : null;
+          if (existingCustom) this.removeEnemy(existingCustom);
+          this.spawnCustomEnemy(cfg, slotIdx, prevPos?.[0], prevPos?.[1]);
+        }
+      } else if (existingCustom) {
+        this.removeEnemy(existingCustom);
       }
-    } else if (existingCustom) {
-      this.removeEnemy(existingCustom);
     }
 
-    // 2. Sync Built-in Preset Enemies & Dummy (excluding custom enemy)
+    // Remove any orphaned custom slots beyond current length
+    for (const e of [...this.enemies]) {
+      if (e.isCustom && (e.customSlotIndex ?? 0) >= slots.length) {
+        this.removeEnemy(e);
+      }
+    }
+
+    // 2. Sync Built-in Preset Enemies & Dummy (excluding custom enemies)
     const desired: Array<{ archetype: EnemyArchetype | 'dummy'; active: boolean }> = [
       { archetype: 'dummy', active: settings.spawnDummy },
       { archetype: 'bruiser', active: settings.spawnBruiser },
@@ -95,7 +115,12 @@ export class EnemyAIManager {
         : Math.max(4.8, Math.min(7.2, computed.rangeLol * LOL_SCALE));
   }
 
-  public spawnCustomEnemy(cfg: EnemyCustomConfig, customX?: number, customZ?: number): void {
+  public spawnCustomEnemy(
+    cfg: EnemyCustomConfig,
+    slotIndex = 0,
+    customX?: number,
+    customZ?: number
+  ): void {
     const spec = getChampionSpec(cfg.championId);
     const computed = computeEnemyStats(
       spec,
@@ -104,12 +129,15 @@ export class EnemyAIManager {
       cfg.equippedItems,
       cfg.runes
     );
-    const posMap: Record<EnemyArchetype, [number, number]> = {
-      bruiser: [5.5, -5.5],
-      mage: [5.8, -4.6],
-      adc: [3.2, -5.6],
-    };
-    const [defX, defZ] = posMap[cfg.archetype];
+    // Spread 5 enemies in a clean red-side team formation so they never overlap
+    const formation: Array<[number, number]> = [
+      [5.2, -5.2],
+      [7.4, -3.4],
+      [3.4, -7.4],
+      [8.6, -6.2],
+      [6.2, -8.6],
+    ];
+    const [defX, defZ] = formation[slotIndex % formation.length];
     const x = customX ?? defX;
     const z = customZ ?? defZ;
 
@@ -123,12 +151,13 @@ export class EnemyAIManager {
         : Math.max(4.8, Math.min(7.2, computed.rangeLol * LOL_SCALE));
 
     this.enemies.push({
-      id: `enemy-custom-${this.idCounter++}`,
+      id: `enemy-custom-${slotIndex}-${this.idCounter++}`,
       kind: 'enemy_champ',
       team: 'red',
       label: spec.name,
       archetype: cfg.archetype,
       isCustom: true,
+      customSlotIndex: slotIndex,
       championId: cfg.championId,
       level: cfg.level,
       x,

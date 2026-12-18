@@ -87,6 +87,11 @@ export class GameEngine {
         equippedItems: [...initialSettings.enemyConfig.equippedItems],
         runes: normalizeRuneConfig(initialSettings.enemyConfig.runes),
       },
+      enemySlots: (initialSettings.enemySlots || [initialSettings.enemyConfig]).map((slot) => ({
+        ...slot,
+        equippedItems: [...slot.equippedItems],
+        runes: normalizeRuneConfig(slot.runes),
+      })),
       runes: normalizeRuneConfig(initialSettings.runes),
     };
     this.onHudUpdate = onHudUpdate;
