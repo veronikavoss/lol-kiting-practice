@@ -141,6 +141,7 @@ export interface GameSettings {
   spawnMage: boolean;
   spawnAdc: boolean;
   spawnDummy: boolean;
+  dummyFleeOnHit: boolean;
   enemyConfig: EnemyCustomConfig;
   enemySlots: EnemyCustomConfig[];
   minionWaveEnabled: boolean;

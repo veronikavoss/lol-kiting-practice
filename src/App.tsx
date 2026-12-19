@@ -88,6 +88,7 @@ function loadInitialSettings(): GameSettings {
       ...DEFAULT_SETTINGS,
       ...parsed,
       spawnDummy: false,
+      dummyFleeOnHit: Boolean(parsed.dummyFleeOnHit),
       spawnBruiser: false,
       spawnMage: false,
       spawnAdc: false,

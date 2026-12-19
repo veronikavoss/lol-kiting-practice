@@ -156,6 +156,7 @@ export interface EnemyChampEntity extends SimUnit {
   strafeSign: number;
   strafeFlipTimer: number;
   respawnTimer: number;
+  dummyFleeTimer: number;
 }
 
 export interface MinionEntity extends SimUnit {

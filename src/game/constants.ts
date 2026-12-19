@@ -314,6 +314,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   spawnMage: false,
   spawnAdc: false,
   spawnDummy: false,
+  dummyFleeOnHit: false,
   enemyConfig: createDefaultEnemySlot(true, 'Darius', 'bruiser', 18),
   enemySlots: [
     createDefaultEnemySlot(true, 'Darius', 'bruiser', 18),

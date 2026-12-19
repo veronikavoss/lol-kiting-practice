@@ -724,7 +724,9 @@ export class GameEngine {
         this.settings.mode === 'challenge',
         (dmg, dmgType = 'physical') => {
           this.combat.applyDamage(this.player, dmg, false, nowMs, false, dmgType);
-        }
+        },
+        this.settings.dummyFleeOnHit,
+        this.combat.getEffectiveStats().ms * LOL_SCALE
       );
 
       // Sandbox death auto-revive vs Challenge game over

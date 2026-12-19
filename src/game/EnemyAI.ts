@@ -246,6 +246,7 @@ export class EnemyAIManager {
       strafeSign: Math.random() > 0.5 ? 1 : -1,
       strafeFlipTimer: 1.4,
       respawnTimer: 0,
+      dummyFleeTimer: 0,
     });
   }
 
@@ -405,6 +406,7 @@ export class EnemyAIManager {
       strafeSign: Math.random() > 0.5 ? 1 : -1,
       strafeFlipTimer: 1.4,
       respawnTimer: 0,
+      dummyFleeTimer: 0,
     });
   }
 
@@ -423,7 +425,9 @@ export class EnemyAIManager {
     timeSec: number,
     player: PlayerEntity,
     isChallengeMode: boolean,
-    onDamagePlayer: (dmg: number, damageType?: 'physical' | 'magic') => void
+    onDamagePlayer: (dmg: number, damageType?: 'physical' | 'magic') => void,
+    dummyFleeOnHit = false,
+    playerMsWorld = 3.8
   ): void {
     for (const e of this.enemies) {
       if (!e.alive) {
@@ -473,8 +477,49 @@ export class EnemyAIManager {
       }
 
       if (e.archetype === 'dummy') {
+        if (!dummyFleeOnHit) {
+          e.dummyFleeTimer = 0;
+        }
+        let dummyMoving = false;
+        if (dummyFleeOnHit && e.dummyFleeTimer > 0) {
+          e.dummyFleeTimer = Math.max(0, e.dummyFleeTimer - dt);
+          if (e.rootedTimer <= 0 && e.stunTimer <= 0) {
+            const awayX = e.x - player.x;
+            const awayZ = e.z - player.z;
+            const dist = Math.hypot(awayX, awayZ);
+            let fx = dist > 0.01 ? awayX / dist : Math.SQRT1_2;
+            let fz = dist > 0.01 ? awayZ / dist : -Math.SQRT1_2;
+
+            const limit = ARENA_HALF_SIZE - 0.9;
+            const hitX = (e.x >= limit && fx > 0) || (e.x <= -limit && fx < 0);
+            const hitZ = (e.z >= limit && fz > 0) || (e.z <= -limit && fz < 0);
+            if (hitX && hitZ) {
+              const tx1 = -fz;
+              const tz1 = fx;
+              const towardOpen =
+                Math.abs(e.x + tx1 * 0.5) < Math.abs(e.x) ||
+                Math.abs(e.z + tz1 * 0.5) < Math.abs(e.z);
+              fx = towardOpen ? tx1 : fz;
+              fz = towardOpen ? tz1 : -fx;
+            } else if (hitX) {
+              fx = 0;
+              fz = Math.abs(fz) < 0.15 ? (e.z >= 0 ? -1 : 1) : fz > 0 ? 1 : -1;
+            } else if (hitZ) {
+              fx = Math.abs(fx) < 0.15 ? (e.x >= 0 ? -1 : 1) : fx > 0 ? 1 : -1;
+              fz = 0;
+            }
+
+            const slowMult = e.slowTimer > 0 ? 1 - e.slowFactor : 1;
+            const fleeSpeed = Math.min(3.35, Math.max(2.3, playerMsWorld * 0.84)) * slowMult;
+            e.x = this.clampCoord(e.x + fx * fleeSpeed * dt);
+            e.z = this.clampCoord(e.z + fz * fleeSpeed * dt);
+            e.rotationY = Math.atan2(fx, fz);
+            dummyMoving = true;
+          }
+        }
         e.mesh.position.set(e.x, 0, e.z);
-        animateUnitModel(e.mesh, timeSec, false, e.attackRecoil, false, false, e.hitFlashTimer > 0);
+        e.mesh.rotation.y = e.rotationY;
+        animateUnitModel(e.mesh, timeSec, dummyMoving, e.attackRecoil, false, false, e.hitFlashTimer > 0);
         continue;
       }
 

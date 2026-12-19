@@ -849,6 +849,45 @@ export const SandboxControls: React.FC<SandboxControlsProps> = ({
             </button>
           </div>
 
+          <label
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 7,
+              padding: '6px 8px',
+              borderRadius: 6,
+              background: settings.dummyFleeOnHit
+                ? 'rgba(10, 200, 185, 0.14)'
+                : 'rgba(6, 13, 24, 0.72)',
+              border: `1px solid ${
+                settings.dummyFleeOnHit
+                  ? 'rgba(10, 200, 185, 0.6)'
+                  : 'rgba(200, 170, 110, 0.24)'
+              }`,
+              cursor: 'pointer',
+              fontSize: 11,
+              fontWeight: 700,
+              color: settings.dummyFleeOnHit ? '#8af7ee' : '#c4d0de',
+              userSelect: 'none',
+            }}
+            title="체크 시 기본 공격으로 허수아비를 때리면 반대 방향으로 도망가 추격 카이팅을 연습할 수 있습니다"
+          >
+            <input
+              type="checkbox"
+              checked={settings.dummyFleeOnHit}
+              onChange={(e) => onUpdateSettings({ dummyFleeOnHit: e.target.checked })}
+              style={{
+                width: 14,
+                height: 14,
+                accentColor: '#0ac8b9',
+                cursor: 'pointer',
+                margin: 0,
+                flexShrink: 0,
+              }}
+            />
+            <span>허수아비 공격 시 허수아비가 도망가기</span>
+          </label>
+
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
             <button
               onClick={() => onUpdateSettings({ godMode: !settings.godMode })}

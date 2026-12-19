@@ -2,7 +2,7 @@ import { getChampionSpec } from '../data/lolDb';
 import { BootsId, CancelRating, ChampionSpec, GameSettings, ItemId } from '../types/game';
 import { ARENA_HALF_SIZE, LOL_SCALE, SUMMONER_SPELLS } from './constants';
 import { AudioEngine } from './AudioEngine';
-import { PlayerEntity, SimUnit } from './entities';
+import { EnemyChampEntity, PlayerEntity, SimUnit } from './entities';
 import {
   computeChampionStatsAtLevel,
   computeFullItemTotals,
@@ -1262,6 +1262,9 @@ export class CombatEngine {
       );
       if (target.kind === 'enemy_champ') {
         this.ctx.onChampionHitByPlayer(target);
+      }
+      if (target.kind === 'dummy' && isPlayerAuto && this.ctx.settings.dummyFleeOnHit) {
+        (target as EnemyChampEntity).dummyFleeTimer = 2.6;
       }
     }
 
